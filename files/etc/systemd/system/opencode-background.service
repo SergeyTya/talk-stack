@@ -1,0 +1,20 @@
+[Unit]
+Description=Start OpenCode shared background server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=opencode
+Group=opencode
+Environment=HOME=/home/opencode
+WorkingDirectory=/home/opencode
+UMask=0077
+ExecStart=/home/opencode/.opencode/bin/opencode service start
+ExecStop=/home/opencode/.opencode/bin/opencode service stop
+RemainAfterExit=yes
+TimeoutStartSec=60
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

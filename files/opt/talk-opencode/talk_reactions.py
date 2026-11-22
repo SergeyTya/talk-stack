@@ -1,0 +1,45 @@
+import threading
+
+class Progress:
+    def __init__(self, send, message_id, previous=None):
+        self.callback = getattr(send, "react", None)
+        self.message_id = str(message_id or "")
+        self.current = list(previous) if isinstance(previous, tuple) else ([previous] if previous else [])
+        self.lock = threading.Lock()
+        self.closed = False
+        self.timer = None
+
+    def change(self, emoji):
+        with self.lock:
+            if self.closed or not self.callback or not self.message_id:
+                return
+            try:
+                if self.current == [emoji]:
+                    return
+                for previous in list(self.current):
+                    if not self.callback("DELETE", self.message_id, previous):
+                        return
+                    self.current.remove(previous)
+                if self.callback("POST", self.message_id, emoji):
+                    self.current = [emoji]
+            except Exception as error:
+                print("Reaction:", type(error).__name__, flush=True)
+
+    def start(self):
+        self.change("⚙️")
+        self.timer = threading.Timer(30, self.change, args=("😢",))
+        self.timer.daemon = True
+        self.timer.start()
+
+    def finish(self, success):
+        self.close_timer()
+        self.change("✅" if success else "❌")
+
+    def close_timer(self):
+        if self.timer:
+            self.timer.cancel()
+
+    def close(self):
+        self.close_timer()
+        with self.lock:
+            self.closed = True

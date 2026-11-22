@@ -1,0 +1,24 @@
+[Unit]
+Description=Nextcloud Talk to OpenCode adapter
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=opencode
+Group=opencode
+WorkingDirectory=/home/opencode/.local/share/talk-opencode
+Environment=HOME=/home/opencode
+Environment=PYTHONUNBUFFERED=1
+UMask=0077
+ExecStart=/usr/bin/python3 -u /home/opencode/.local/share/talk-opencode/adapter.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,30 @@
+# Tracked live files. One glob per line.
+#   deploy <glob>   tracked and deployed by `deploy --apply`
+#   track  <glob>   tracked only (snapshot/diff), never deployed automatically
+#   ignore <glob>   excluded even if matched above
+# Secrets and state (config.json, api-password, credentials, sessions, rooms,
+# passports, mail state, caches) must NOT be listed here.
+
+deploy /opt/talk-opencode/*.py
+deploy /usr/local/bin/talk-*
+deploy /usr/local/sbin/talk-*
+deploy /usr/local/sbin/README-talk-stack.md
+
+track  /etc/systemd/system/talk-*.service
+track  /etc/systemd/system/opencode-background.service
+track  /etc/systemd/system/talk-*.service.d/*.conf
+track  /etc/systemd/system/opencode-background.service.d/*.conf
+track  /home/opencode/.config/opencode/opencode.jsonc
+track  /home/opencode/.config/opencode/*.md
+track  /home/opencode/workspace/AGENTS.md
+track  /etc/sudoers.d/talk*
+
+ignore */backup-*
+ignore *.bak*
+ignore *.before-*
+ignore *.orig
+ignore *-tmp
+ignore *.tmp
+ignore *.pyc
+ignore */__pycache__/*
+ignore */.*

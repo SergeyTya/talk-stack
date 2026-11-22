@@ -1,0 +1,169 @@
+#!/usr/bin/python3 -I
+import argparse, fcntl, json, os, pwd, resource, selectors, signal, stat, subprocess, sys, time
+from pathlib import Path
+
+WORKSPACE = Path('/home/opencode/workspace')
+WALL_SECONDS = 30
+OUTPUT_LIMIT = 65536
+SELF_TEST = r"""
+import importlib.util, json, os, socket, subprocess, sys, tempfile
+from pathlib import Path
+assert os.getcwd() == '/work'
+assert not Path('/home/opencode').exists()
+assert not Path('/var/lib/talkbot').exists()
+assert 'TALK_PYTHON_PRIVATE_PROBE' not in os.environ
+with tempfile.NamedTemporaryFile(dir='/work', prefix='sandbox-check-', delete=True) as f:
+    f.write(b'ok'); f.flush()
+    assert Path(f.name).read_bytes() == b'ok'
+for host, port in [('127.0.0.1',49374), ('1.1.1.1',443)]:
+    try:
+        connection=socket.create_connection((host,port),timeout=1)
+    except OSError:
+        continue
+    connection.close()
+    raise AssertionError('Network unexpectedly available')
+result=subprocess.run(['/usr/bin/unshare','-Ur','/usr/bin/true'],capture_output=True,timeout=3)
+assert result.returncode != 0, 'Nested user namespace unexpectedly available'
+print(json.dumps({'test':'TALK_PYTHON_OK','python':sys.version.split()[0],
+                  'workspace_write':True,'host_home_visible':False,'connections_blocked':True,
+                  'nested_userns_blocked':True,
+                  'libraries':{name:importlib.util.find_spec(name) is not None
+                               for name in ('matplotlib','numpy','PIL')}},ensure_ascii=False))
+"""
+
+
+def read_source(filename):
+    path=Path(filename)
+    if not path.is_absolute():
+        raise ValueError('Use an absolute script path inside /home/opencode/workspace')
+    relative=path.relative_to(WORKSPACE)
+    if not relative.parts or '..' in relative.parts or path.suffix != '.py':
+        raise ValueError('Expected a .py file inside workspace')
+    directory=os.open(WORKSPACE,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        for part in relative.parts[:-1]:
+            child=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=directory)
+            os.close(directory);directory=child
+        fd=os.open(relative.parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=directory)
+        with os.fdopen(fd,'rb') as stream:
+            info=os.fstat(stream.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_nlink != 1 or info.st_size > 262144):
+                raise ValueError('Script must be an owned regular file up to 256 KiB; no hardlinks')
+            source=stream.read(262145)
+        if len(source)>262144:raise ValueError('Script exceeds 256 KiB')
+        return source
+    finally:
+        os.close(directory)
+
+
+def limits():
+    os.umask(0o077)
+    for kind,value in ((resource.RLIMIT_AS,512*1024*1024),
+                       (resource.RLIMIT_CPU,15),(resource.RLIMIT_FSIZE,32*1024*1024),
+                       (resource.RLIMIT_NOFILE,64),(resource.RLIMIT_NPROC,64),
+                       (resource.RLIMIT_CORE,0)):
+        _,hard=resource.getrlimit(kind)
+        limit=value if hard==resource.RLIM_INFINITY else min(value,hard)
+        resource.setrlimit(kind,(limit,limit))
+    os.nice(5)
+
+
+def command(fd,args):
+    return ['/usr/bin/bwrap','--unshare-all','--unshare-user','--disable-userns',
+            '--assert-userns-disabled','--die-with-parent','--new-session','--cap-drop','ALL',
+            '--clearenv','--ro-bind','/usr','/usr',
+            '--ro-bind','/etc/matplotlibrc','/etc/matplotlibrc',
+            '--setenv','MATPLOTLIBRC','/etc/matplotlibrc',
+            '--ro-bind','/etc/alternatives','/etc/alternatives',
+            '--symlink','usr/bin','/bin','--symlink','usr/sbin','/sbin',
+            '--symlink','usr/lib','/lib','--symlink','usr/lib64','/lib64',
+            '--proc','/proc','--dev','/dev',
+            '--size',str(32*1024*1024),'--tmpfs','/tmp',
+            '--bind',str(WORKSPACE),'/work','--chdir','/work',
+            '--setenv','HOME','/tmp','--setenv','PATH','/usr/bin:/bin',
+            '--setenv','LANG','C.UTF-8','--setenv','MPLCONFIGDIR','/tmp/matplotlib',
+            '--ro-bind-data',str(fd),'/task.py','--',
+            '/usr/bin/python3','-I','/task.py',*args]
+
+
+def execute(source,args):
+    fd=os.memfd_create('talk-python-script',os.MFD_CLOEXEC|os.MFD_ALLOW_SEALING)
+    process=None
+    previous_handlers={}
+    selector=selectors.DefaultSelector()
+    def kill():
+        if process is not None and process.poll() is None:
+            try:os.killpg(process.pid,signal.SIGKILL)
+            except ProcessLookupError:pass
+    def interrupted(signum,frame):
+        kill()
+        raise InterruptedError('Execution interrupted')
+    try:
+        with os.fdopen(os.dup(fd),'wb') as stream:stream.write(source)
+        os.lseek(fd,0,os.SEEK_SET)
+        fcntl.fcntl(fd,fcntl.F_ADD_SEALS,fcntl.F_SEAL_WRITE|fcntl.F_SEAL_GROW|fcntl.F_SEAL_SHRINK|fcntl.F_SEAL_SEAL)
+        for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):
+            previous_handlers[sig]=signal.signal(sig,interrupted)
+        process=subprocess.Popen(command(fd,args),stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,stderr=subprocess.PIPE,pass_fds=(fd,),
+                    close_fds=True,start_new_session=True,preexec_fn=limits,
+                    env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8'})
+        for name,stream in [('stdout',process.stdout),('stderr',process.stderr)]:
+            os.set_blocking(stream.fileno(),False);selector.register(stream,selectors.EVENT_READ,name)
+        output={'stdout':bytearray(),'stderr':bytearray()}
+        total=0;reason=None;deadline=time.monotonic()+WALL_SECONDS
+        while selector.get_map():
+            if time.monotonic()>=deadline:
+                reason='timeout';break
+            for key,_ in selector.select(timeout=min(0.2,max(0,deadline-time.monotonic()))):
+                chunk=os.read(key.fileobj.fileno(),16384)
+                if not chunk:
+                    selector.unregister(key.fileobj);continue
+                take=min(len(chunk),OUTPUT_LIMIT-total)
+                output[key.data].extend(chunk[:take]);total+=take
+                if take<len(chunk):reason='output_limit';break
+            if reason:break
+        if reason:kill()
+        try:code=process.wait(timeout=max(0.1,deadline-time.monotonic()))
+        except subprocess.TimeoutExpired:
+            reason='timeout';kill();code=process.wait(timeout=3)
+        return {'status':reason or ('ok' if code==0 else 'error'),'exit_code':code,
+                'stdout':output['stdout'].decode('utf-8','replace'),
+                'stderr':output['stderr'].decode('utf-8','replace')}
+    finally:
+        kill()
+        if process is not None:
+            try:process.wait(timeout=3)
+            except subprocess.TimeoutExpired:pass
+            process.stdout.close();process.stderr.close()
+        selector.close();os.close(fd)
+        for sig,handler in previous_handlers.items():signal.signal(sig,handler)
+
+
+def main():
+    parser=argparse.ArgumentParser(description='Isolated Python: workspace only, no network, fixed resource limits')
+    group=parser.add_mutually_exclusive_group(required=True)
+    group.add_argument('--file')
+    group.add_argument('--self-test',action='store_true')
+    parser.add_argument('args',nargs=argparse.REMAINDER)
+    args=parser.parse_args()
+    if os.getuid()!=pwd.getpwnam('opencode').pw_uid:
+        raise ValueError('Run as opencode, not root or talkbot')
+    info=WORKSPACE.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid():raise ValueError('Unsafe workspace')
+    if sum(len(x) for x in args.args)>8192:raise ValueError('Arguments exceed limit')
+    source=SELF_TEST.encode() if args.self_test else read_source(args.file)
+    arguments=args.args[1:] if args.args[:1]==['--'] else args.args
+    result=execute(source,arguments)
+    if args.self_test and result['status']=='ok':
+        try:assert json.loads(result['stdout'])['test']=='TALK_PYTHON_OK'
+        except Exception:result['status']='error';result['stderr']+='\nSelf-test receipt missing'
+    print(json.dumps(result,ensure_ascii=False))
+    return 0 if result['status']=='ok' else 1
+
+
+if __name__=='__main__':
+    try:sys.exit(main())
+    except Exception as error:
+        print(json.dumps({'status':'error','message':str(error)},ensure_ascii=False));sys.exit(1)

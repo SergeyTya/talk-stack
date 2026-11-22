@@ -1,0 +1,118 @@
+#!/usr/bin/python3
+import argparse, hashlib, json, os, re, stat, struct, sys, time, uuid
+from pathlib import Path
+
+ROOT = Path('/var/lib/talk-image-outbox')
+WORKSPACE = Path('/home/opencode/workspace')
+LIMIT = 20 * 1024 * 1024
+
+FILE_TYPES = {'.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg',
+ '.pdf':'application/pdf', '.txt':'text/plain', '.md':'text/markdown',
+ '.csv':'text/csv', '.json':'application/json',
+ '.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+ '.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+ '.zip':'application/zip'}
+
+def validate_document(name, data):
+    if (not isinstance(name, str) or not name or name.startswith('.')
+        or len(name.encode('utf-8')) > 180
+        or any(c in name for c in '/\\') or any(ord(c) < 32 or ord(c) == 127 for c in name)):
+        raise ValueError('Invalid filename')
+    ext = Path(name).suffix.lower()
+    if ext not in FILE_TYPES:
+        raise ValueError('Allowed: PNG JPEG PDF TXT MD CSV JSON DOCX XLSX ZIP')
+    if not 0 < len(data) <= LIMIT:
+        raise ValueError('File must be nonempty and at most 20 MiB')
+    if ext in ('.png', '.jpg', '.jpeg'):
+        if len(data) > 10 * 1024 * 1024:
+            raise ValueError('Images are limited to 10 MiB')
+        if ext == '.png' and not data.startswith(b'\x89PNG\r\n\x1a\n'):
+            raise ValueError('Invalid PNG signature')
+        if ext != '.png' and not (data.startswith(b'\xff\xd8\xff') and data.endswith(b'\xff\xd9')):
+            raise ValueError('Invalid JPEG signature')
+    if ext == '.pdf' and b'%PDF-' not in data[:1024]:
+        raise ValueError('Invalid PDF signature')
+    if ext in ('.zip', '.docx', '.xlsx') and not data.startswith((b'PK\x03\x04', b'PK\x05\x06')):
+        raise ValueError('Invalid ZIP container signature')
+    if ext in ('.txt', '.md', '.csv', '.json'):
+        data.decode('utf-8-sig')
+        if b'\x00' in data:
+            raise ValueError('Text file contains NUL')
+    return FILE_TYPES[ext]
+
+
+
+def read_image(filename):
+    path = Path(filename)
+    if not path.is_absolute():
+        raise ValueError('Use an absolute file path')
+    relative = path.relative_to(WORKSPACE)
+    if not relative.parts or any(x in ('.', '..') for x in relative.parts):
+        raise ValueError('File must be inside workspace')
+    fd = os.open(WORKSPACE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for part in relative.parts[:-1]:
+            next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        image_fd = os.open(relative.parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        with os.fdopen(image_fd, 'rb') as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or not 0 < info.st_size <= LIMIT:
+                raise ValueError('Only owned regular files up to 20 MiB; no hardlinks')
+            data = stream.read(LIMIT + 1)
+        if not 0 < len(data) <= LIMIT:
+            raise ValueError('Image exceeds limit')
+        validate_document(path.name, data)
+        return data
+    finally:
+        os.close(fd)
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Send a workspace image to the current Talk task')
+    parser.add_argument('--ticket', required=True)
+    parser.add_argument('--file', required=True)
+    parser.add_argument('--caption', default='')
+    args = parser.parse_args()
+    if not re.fullmatch('[a-f0-9]{48}', args.ticket):
+        raise ValueError('Invalid task ticket')
+    if len(args.caption) > 1000 or any(ord(c) < 32 and c not in '\n\t' for c in args.caption):
+        raise ValueError('Invalid caption; maximum 1000 characters')
+    directory = ROOT / args.ticket
+    if (directory / 'closed').exists():
+        raise ValueError('Task ticket is closed')
+    data = read_image(args.file)
+    header = json.dumps({'filename': Path(args.file).name, 'caption': args.caption, 'sha256': hashlib.sha256(data).hexdigest()}).encode()
+    packet = struct.pack('!I', len(header)) + header + data
+    request_id = uuid.uuid4().hex
+    temporary = directory / (request_id + '.tmp')
+    request = directory / (request_id + '.req')
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
+    with os.fdopen(fd, 'wb') as stream:
+        os.fchmod(stream.fileno(), 0o640)
+        stream.write(packet)
+    os.replace(temporary, request)
+    result = directory / (request_id + '.result')
+    deadline = time.monotonic() + 100
+    while time.monotonic() < deadline:
+        try:
+            outcome = json.loads(result.read_text())
+            print(json.dumps(outcome, ensure_ascii=False))
+            return 0 if outcome.get('status') == 'sent' else 2
+        except FileNotFoundError:
+            pass
+        if (directory / 'closed').exists():
+            print(json.dumps({'status': 'unknown', 'message': 'Task closed; inspect Talk before retrying.'}))
+            return 2
+        time.sleep(0.3)
+    print(json.dumps({'status': 'unknown', 'message': 'No receipt; inspect Talk before retrying.'}))
+    return 2
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except Exception as error:
+        print(json.dumps({'status':'error','message':str(error)}, ensure_ascii=False))
+        sys.exit(2)

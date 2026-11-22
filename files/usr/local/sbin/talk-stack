@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+BASE=/var/backups/talk-stack
+ADAPTER=talk-opencode.service
+AGENT=opencode-background.service
+SELF=$(readlink -f "$0")
+
+RESTART=0
+WAS_ADAPTER=0
+WAS_AGENT=0
+
+fail() {
+    echo "ОШИБКА: $*" >&2
+    exit 1
+}
+
+[[ $EUID == 0 ]] || fail "Запусти скрипт через sudo."
+
+for cmd in tar sha256sum systemctl python3 pgrep curl; do
+    command -v "$cmd" >/dev/null || fail "Не найдена команда: $cmd"
+done
+
+[[ $(id -u talkbot) == 999 && $(id -g talkbot) == 987 ]] \
+    || fail "Неожиданные UID/GID пользователя talkbot."
+
+[[ $(id -u opencode) == 1001 && $(id -g opencode) == 1001 ]] \
+    || fail "Неожиданные UID/GID пользователя opencode."
+
+cleanup() {
+    rc=$?
+    trap - EXIT
+
+    if [[ $RESTART == 1 ]]; then
+        if [[ $WAS_AGENT == 1 ]]; then
+            systemctl start "$AGENT" || rc=1
+        fi
+        if [[ $WAS_ADAPTER == 1 ]]; then
+            systemctl start "$ADAPTER" || rc=1
+        fi
+    fi
+
+    exit "$rc"
+}
+trap cleanup EXIT
+
+check_pending() {
+    python3 - <<'PY'
+import json
+from pathlib import Path
+
+path = Path("/var/lib/talkbot/.config/talk-opencode/session.json")
+state = json.loads(path.read_text())
+
+if state.get("pending"):
+    raise SystemExit(
+        "ОШИБКА: pending=True. Сначала проверь незавершённый запрос. "
+        "Не сбрасывай pending вслепую."
+    )
+PY
+}
+
+stop_stack() {
+    WAS_ADAPTER=0
+    WAS_AGENT=0
+
+    if systemctl is-active --quiet "$ADAPTER"; then
+        WAS_ADAPTER=1
+    fi
+    if systemctl is-active --quiet "$AGENT"; then
+        WAS_AGENT=1
+    fi
+
+    check_pending
+    RESTART=1
+
+    systemctl stop "$ADAPTER"
+    check_pending
+    systemctl stop "$AGENT"
+
+    if pgrep -u opencode -x opencode >/dev/null; then
+        fail "После остановки остался процесс OpenCode."
+    fi
+}
+
+resume_stack() {
+    if [[ $WAS_AGENT == 1 ]]; then
+        systemctl start "$AGENT"
+    fi
+    if [[ $WAS_ADAPTER == 1 ]]; then
+        systemctl start "$ADAPTER"
+    fi
+    RESTART=0
+}
+
+backup_stack() {
+    local directory path
+    local -a paths=(
+        opt/talk-opencode
+        var/lib/talkbot
+        etc/systemd/system/talk-opencode.service
+        etc/systemd/system/talk-opencode.service.d
+        etc/systemd/system/opencode-background.service
+        home/opencode/.opencode
+        home/opencode/.config/opencode
+        home/opencode/.local/share/opencode
+        home/opencode/.local/state/opencode
+    )
+
+    for path in "${paths[@]}"; do
+        [[ -e /$path ]] || fail "Отсутствует /$path"
+    done
+
+    for path in \
+        home/opencode/.cache/opencode \
+        etc/systemd/system/opencode-background.service.d
+    do
+        if [[ -e /$path ]]; then
+            paths+=("$path")
+        fi
+    done
+
+    install -d -o root -g root -m 700 "$BASE"
+    directory=$(mktemp -d "$BASE/$(date +%Y%m%d-%H%M%S).XXXXXXXX")
+
+    stop_stack
+
+    tar --acls --xattrs --numeric-owner \
+        -czpf "$directory/stack.tar.gz.partial" \
+        -C / "${paths[@]}"
+
+    mv "$directory/stack.tar.gz.partial" \
+       "$directory/stack.tar.gz"
+
+    tar -tzf "$directory/stack.tar.gz" >/dev/null
+
+    (
+        cd "$directory"
+        sha256sum stack.tar.gz > stack.tar.gz.sha256
+    )
+
+    install -o root -g root -m 700 \
+        "$SELF" "$directory/talk-stack.sh"
+
+    {
+        date -Is
+        id talkbot
+        id opencode
+        systemctl show "$ADAPTER" "$AGENT" \
+            -p Id -p User -p Group \
+            -p ExecStart -p WorkingDirectory
+    } > "$directory/manifest.txt"
+
+    chmod 600 \
+        "$directory/stack.tar.gz" \
+        "$directory/stack.tar.gz.sha256" \
+        "$directory/manifest.txt"
+
+    resume_stack
+
+    LAST_BACKUP=$directory
+    echo "РЕЗЕРВНАЯ КОПИЯ: $directory"
+}
+
+case "${1:-}" in
+    backup)
+        backup_stack
+        echo "ГОТОВО: резервная копия создана."
+        ;;
+
+    restore)
+        [[ $# == 2 ]] \
+            || fail "Укажи полный путь к stack.tar.gz"
+
+        archive=$(readlink -f -- "$2")
+        [[ -f $archive ]] || fail "Архив не найден."
+
+        [[ $(basename "$archive") == stack.tar.gz ]] \
+            || fail "Ожидается файл stack.tar.gz"
+
+        directory=$(dirname "$archive")
+        [[ -f $directory/stack.tar.gz.sha256 ]] \
+            || fail "Нет файла контрольной суммы."
+
+        (
+            cd "$directory"
+            sha256sum --check --status stack.tar.gz.sha256
+        ) || fail "Контрольная сумма не совпадает."
+
+        tar -tzf "$archive" >/dev/null
+
+        echo "Будут перезаписаны настройки на ЭТОМ сервере."
+        echo "Архив: $archive"
+        echo "Сначала будет создана страховочная копия."
+        read -r -p "Для продолжения введи RESTORE: " answer
+        [[ $answer == RESTORE ]] || fail "Отменено."
+
+        backup_stack
+        echo "СТРАХОВОЧНАЯ КОПИЯ: $LAST_BACKUP"
+
+        stop_stack
+
+        # При ошибке распаковки частично восстановленные службы
+        # автоматически не запускаются.
+        RESTART=0
+
+        tar --acls --xattrs --numeric-owner \
+            --same-owner --same-permissions \
+            -xzpf "$archive" -C /
+
+        systemctl daemon-reload
+        systemctl start "$AGENT"
+        systemctl start "$ADAPTER"
+
+        sleep 3
+
+        systemctl is-active "$AGENT" "$ADAPTER"
+
+        curl --noproxy '*' --fail --silent \
+            --show-error --max-time 5 \
+            http://192.168.1.20:8765/health
+
+        echo
+        echo "ГОТОВО: восстановление завершено."
+        echo "Проверь справку, почту, баланс и ответ модели в Talk."
+        ;;
+
+    *)
+        echo "Создание копии:"
+        echo "  sudo $0 backup"
+        echo
+        echo "Восстановление:"
+        echo "  sudo $0 restore /полный/путь/stack.tar.gz"
+        exit 2
+        ;;
+esac

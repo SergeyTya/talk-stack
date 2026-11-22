@@ -1,0 +1,723 @@
+#!/usr/bin/python3
+"""Bounded attachment-to-text conversion. Default: JSON; --plain: metadata + text.
+Linux/POSIX. No shell, subprocesses, network, archive extraction or formula execution.
+Only UTF-8 XML parts are accepted. Spreadsheet values retain their raw representation.
+"""
+import argparse
+import io
+import json
+import os
+import posixpath
+import pwd
+import re
+import signal
+import stat
+import sys
+import unicodedata
+import zipfile
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree as ET
+
+MAX_INPUT_BYTES = 50 * 1024 * 1024
+MAX_UNPACKED_BYTES = 100 * 1024 * 1024
+MAX_XML_BYTES = 8 * 1024 * 1024
+MAX_ENTRIES = 2000
+MAX_OUTPUT_BYTES = 4 * 1024 * 1024
+TEXT_BUDGET = MAX_OUTPUT_BYTES - 256 * 1024
+MAX_OUTPUT_LINES = 40000
+MAX_LINE_CHARS = 65536
+MAX_SHEETS = 64
+MAX_ROWS = 20000
+MAX_CELLS = 200000
+MAX_SHARED_STRINGS = 200000
+MAX_SHARED_BYTES = 8 * 1024 * 1024
+MAX_XML_NODES = 200000
+MAX_XML_DEPTH = 64
+MAX_TEXT_DECODE_BYTES = 4 * 1024 * 1024
+MAX_MERGES = 5000
+W_NAMESPACES = {
+    'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
+    'http://purl.oclc.org/ooxml/wordprocessingml/main',
+}
+S_NAMESPACES = {
+    'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
+    'http://purl.oclc.org/ooxml/spreadsheetml/main',
+}
+REL_NAMESPACES = {
+    'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+    'http://purl.oclc.org/ooxml/officeDocument/relationships',
+}
+PKG_NS = 'http://schemas.openxmlformats.org/package/2006/relationships'
+TEXT_EXTENSIONS = set('.txt .md .markdown .rst .text .py .js .ts .jsx .tsx .json\n.jsonc .yaml .yml .toml .ini .cfg .conf .sh .bash .c .h .cpp .hpp .cc .java\n.go .rs .rb .php .sql .css .html .htm .xml .csv .tsv'.split())
+BUILTIN_FORMATS = {0: 'General', 1: '0', 2: '0.00', 9: '0%', 10: '0.00%',
+    14: 'mm-dd-yy', 15: 'd-mmm-yy', 16: 'd-mmm', 17: 'mmm-yy',
+    18: 'h:mm AM/PM', 19: 'h:mm:ss AM/PM', 20: 'h:mm', 21: 'h:mm:ss',
+    22: 'm/d/yy h:mm', 49: '@'}
+
+class ParseError(Exception):
+    pass
+
+def dumps(value):
+    text = json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    return ''.join(json.dumps(c, ensure_ascii=True)[1:-1]
+                   if unicodedata.category(c) in ('Cf', 'Cs', 'Zl', 'Zp') else c
+                   for c in text)
+
+def q(value):
+    return dumps(str(value))
+
+class Report:
+    def __init__(self, name, kind, size):
+        self.name, self.kind, self.size = name, kind, size
+        self.warnings, self.reasons, self.lines = [], [], []
+        self._warnings_seen = set()
+        self.cost = 0
+        self.stopped = False
+        self.counts = {'sheets': 0, 'rows': 0, 'cells': 0}
+        self.encoding = None
+        self.notes = []
+
+    def warn(self, message, reason=None):
+        message = str(message)[:400]
+        if message not in self._warnings_seen:
+            if len(self.warnings) < 40:
+                self.warnings.append(message)
+                self._warnings_seen.add(message)
+            elif 'Additional warnings omitted' not in self.warnings:
+                self.warnings.append('Additional warnings omitted')
+        if reason and reason not in self.reasons:
+            self.reasons.append(reason)
+
+    def add(self, text):
+        if self.stopped:
+            return False
+        text = str(text)
+        if len(self.lines) >= MAX_OUTPUT_LINES:
+            self.warn('Output line limit reached', 'output_lines')
+            self.stopped = True
+            return False
+        if len(text) > MAX_LINE_CHARS:
+            text = text[:MAX_LINE_CHARS]
+            self.warn('A long output line was shortened', 'line_length')
+        separator = 2 if self.lines else 0  # JSON representation of a newline
+        remaining = TEXT_BUDGET - self.cost - separator
+        def cost(s):
+            return len(dumps(s).encode('utf-8')) - 2
+        required = cost(text)
+        if required > remaining:
+            low, high = 0, len(text)
+            while low < high:
+                middle = (low + high + 1) // 2
+                if cost(text[:middle]) <= max(0, remaining):
+                    low = middle
+                else:
+                    high = middle - 1
+            text = text[:low]
+            self.warn('Output byte budget reached', 'output_bytes')
+            self.stopped = True
+        if remaining < 0:
+            return False
+        self.lines.append(text)
+        self.cost += separator + cost(text)
+        return not self.stopped
+
+    def count(self, key, limit):
+        if self.counts[key] >= limit:
+            self.warn(key + ' limit reached; remaining content skipped', key + '_limit')
+            self.stopped = True
+            return False
+        self.counts[key] += 1
+        return True
+
+    def result(self):
+        return {'status': 'partial' if self.reasons else 'ok', 'file': self.name,
+                'type': self.kind, 'input_bytes': self.size, 'encoding': self.encoding,
+                'truncated': bool(self.reasons), 'incomplete_reasons': self.reasons,
+                'warnings': self.warnings, 'processed': self.counts,
+                'notes': self.notes, 'text': '\n'.join(self.lines)}
+
+def read_input(raw, roots):
+    path = Path(os.path.abspath(os.path.expanduser(raw)))
+    # Reject traversal syntax rather than resolving symlinks or silently rewriting '..'.
+    if '..' in Path(os.path.expanduser(raw)).parts:
+        raise ParseError('Parent-directory components are not allowed')
+    roots = [Path(os.path.abspath(str(root))) for root in roots]
+    if not any(path != root and path.is_relative_to(root) for root in roots):
+        raise ParseError('Path is outside allowed roots')
+    flags = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
+    directory = os.open('/', flags | os.O_DIRECTORY)
+    fd = None
+    try:
+        for component in path.parts[1:-1]:
+            next_fd = os.open(component, flags | os.O_DIRECTORY, dir_fd=directory)
+            os.close(directory)
+            directory = next_fd
+        fd = os.open(path.name, flags | os.O_NONBLOCK, dir_fd=directory)
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode):
+            raise ParseError('Input is not a regular file')
+        if before.st_size > MAX_INPUT_BYTES:
+            raise ParseError('Input size limit exceeded')
+        chunks, total = [], 0
+        while True:
+            block = os.read(fd, min(1024 * 1024, MAX_INPUT_BYTES + 1 - total))
+            if not block:
+                break
+            total += len(block)
+            if total > MAX_INPUT_BYTES:
+                raise ParseError('Input grew beyond size limit')
+            chunks.append(block)
+        after = os.fstat(fd)
+        stamp = lambda s: (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+        if stamp(before) != stamp(after) or total != before.st_size:
+            raise ParseError('Input changed while reading')
+        return path.name, path.suffix.casefold(), b''.join(chunks)
+    finally:
+        if fd is not None:
+            os.close(fd)
+        os.close(directory)
+
+class Package:
+    def __init__(self, data):
+        self.archive = None
+        self.read_bytes = 0
+        try:
+            self.archive = zipfile.ZipFile(io.BytesIO(data))
+            infos = self.archive.infolist()
+            if len(infos) > MAX_ENTRIES:
+                raise ParseError('ZIP entry count limit exceeded')
+            self.parts = {}
+            total = 0
+            for info in infos:
+                name = info.filename
+                pieces = name.rstrip('/').split('/')
+                if (len(name) > 512 or name.startswith('/') or '\\' in name
+                        or any(p in ('', '.', '..') for p in pieces)
+                        or any(ord(c) < 32 for c in name)):
+                    raise ParseError('Invalid ZIP part name')
+                if name in self.parts:
+                    raise ParseError('Duplicate ZIP part names')
+                if info.flag_bits & 1:
+                    raise ParseError('Encrypted ZIP entries are not supported')
+                if stat.S_ISLNK(info.external_attr >> 16):
+                    raise ParseError('ZIP symbolic links are not supported')
+                if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                    raise ParseError('Unsupported ZIP compression method')
+                total += info.file_size
+                self.parts[name] = info
+            if total > MAX_UNPACKED_BYTES:
+                raise ParseError('Declared unpacked ZIP size limit exceeded')
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        if self.archive is not None:
+            self.archive.close()
+            self.archive = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *unused):
+        self.close()
+
+    def xml(self, name):
+        if name not in self.parts:
+            raise ParseError('Missing document part: ' + name[:200])
+        info = self.parts[name]
+        if info.file_size > MAX_XML_BYTES:
+            raise ParseError('XML part size limit exceeded: ' + name[:200])
+        blocks, length = [], 0
+        with self.archive.open(info) as stream:
+            while True:
+                block = stream.read(min(65536, MAX_XML_BYTES + 1 - length))
+                if not block:
+                    break
+                length += len(block)
+                self.read_bytes += len(block)
+                if length > MAX_XML_BYTES or self.read_bytes > MAX_UNPACKED_BYTES:
+                    raise ParseError('Actual XML read budget exceeded')
+                blocks.append(block)
+        raw = b''.join(blocks)
+        if len(raw) != info.file_size:
+            raise ParseError('ZIP part size mismatch')
+        try:
+            text = raw.decode('utf-8-sig')
+        except UnicodeDecodeError as error:
+            raise ParseError('Only UTF-8 XML parts are supported') from error
+        if '\x00' in text:
+            raise ParseError('NUL bytes or unsupported XML encoding')
+        declaration = re.match(r'\s*<\?xml\s+([^?]*)\?>', text)
+        if declaration:
+            encoding = re.search(r"encoding\s*=\s*['\"]([^'\"]+)['\"]", declaration[1])
+            if encoding and encoding[1].lower().replace('_', '-') not in ('utf-8', 'utf8'):
+                raise ParseError('Only UTF-8 XML parts are supported')
+        if re.search(r'<!\s*(DOCTYPE|ENTITY)\b', text, re.I):
+            raise ParseError('DTD and entity declarations are not allowed')
+        parser = ET.XMLPullParser(events=('start', 'end'))
+        root, depth, nodes = None, 0, 0
+        for offset in range(0, len(text), 65536):
+            parser.feed(text[offset:offset + 65536])
+            for event, element in parser.read_events():
+                if event == 'start':
+                    depth += 1
+                    nodes += 1
+                    if depth > MAX_XML_DEPTH or nodes > MAX_XML_NODES:
+                        raise ParseError('XML complexity limit exceeded')
+                    if root is None:
+                        root = element
+                else:
+                    depth -= 1
+        parser.close()
+        if root is None:
+            raise ParseError('Empty XML part')
+        return root
+
+    def relationships(self, source):
+        folder, base = posixpath.split(source)
+        name = posixpath.join(folder, '_rels', base + '.rels')
+        if name not in self.parts:
+            return {}
+        root = self.xml(name)
+        if root.tag != '{' + PKG_NS + '}Relationships':
+            raise ParseError('Unsupported relationship namespace')
+        result = {}
+        for rel in root:
+            if rel.tag != '{' + PKG_NS + '}Relationship':
+                continue
+            rid, target = rel.get('Id'), rel.get('Target')
+            if not rid or len(rid) > 128 or rid in result or target is None:
+                raise ParseError('Invalid or duplicate relationship')
+            if rel.get('TargetMode', 'Internal') != 'Internal':
+                result[rid] = (rel.get('Type', ''), None)
+                continue
+            url = urlsplit(target)
+            if url.scheme or url.netloc or url.query or url.fragment:
+                raise ParseError('Invalid internal relationship URI')
+            decoded = unquote(url.path, encoding='utf-8', errors='strict')
+            if '\\' in decoded or any(ord(c) < 32 for c in decoded):
+                raise ParseError('Invalid relationship path')
+            if decoded.startswith('/'):
+                part = posixpath.normpath(decoded.lstrip('/'))
+            else:
+                part = posixpath.normpath(posixpath.join(folder, decoded))
+            if part in ('', '.', '..') or part.startswith('../') or len(part) > 512:
+                raise ParseError('Relationship escapes package root')
+            result[rid] = (rel.get('Type', ''), part)
+        return result
+
+def namespace(root, allowed, local):
+    if not isinstance(root.tag, str) or not root.tag.startswith('{'):
+        raise ParseError('Missing XML namespace')
+    uri, name = root.tag[1:].split('}', 1)
+    if uri not in allowed or name != local:
+        raise ParseError('Unsupported document namespace or root element')
+    return '{' + uri + '}'
+
+def related(rels, rid, kind):
+    record = rels.get(rid)
+    if record is None:
+        raise ParseError('Missing relationship for ' + kind)
+    typ, target = record
+    if typ not in {uri + '/' + kind for uri in REL_NAMESPACES}:
+        raise ParseError('Unexpected relationship type for ' + kind)
+    if target is None:
+        raise ParseError('External document parts are not supported')
+    return target
+
+def relationship_id(element):
+    for uri in REL_NAMESPACES:
+        if '{' + uri + '}id' in element.attrib:
+            return element.get('{' + uri + '}id')
+    return None
+
+def number(value, minimum, maximum, label):
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9]{1,10}', value):
+        raise ParseError('Invalid ' + label)
+    result = int(value)
+    if not minimum <= result <= maximum:
+        raise ParseError('Out-of-range ' + label)
+    return result
+
+def coordinate(value):
+    match = re.fullmatch(r'([A-Z]{1,3})([1-9][0-9]{0,6})', value or '')
+    if not match:
+        raise ParseError('Invalid cell coordinate')
+    col = 0
+    for char in match[1]:
+        col = col * 26 + ord(char) - 64
+    row = number(match[2], 1, 1048576, 'cell row')
+    if col > 16384:
+        raise ParseError('Cell column exceeds supported range')
+    return col, row
+
+def shared_strings(package, ns):
+    if 'xl/sharedStrings.xml' not in package.parts:
+        return []
+    root = package.xml('xl/sharedStrings.xml')
+    own = namespace(root, S_NAMESPACES, 'sst')
+    values, total = [], 0
+    for item in root.findall(own + 'si'):
+        if len(values) >= MAX_SHARED_STRINGS:
+            raise ParseError('Shared string count limit exceeded')
+        value = ''.join(node.text or '' for node in item.iter(own + 't'))
+        total += len(value.encode('utf-8'))
+        if total > MAX_SHARED_BYTES:
+            raise ParseError('Shared string byte limit exceeded')
+        values.append(value)
+    return values
+
+def styles(package):
+    if 'xl/styles.xml' not in package.parts:
+        return []
+    root = package.xml('xl/styles.xml')
+    ns = namespace(root, S_NAMESPACES, 'styleSheet')
+    custom = {}
+    for node in root.findall(ns + 'numFmts/' + ns + 'numFmt'):
+        key = number(node.get('numFmtId'), 0, 2147483647, 'number format ID')
+        if key in custom:
+            raise ParseError('Duplicate number format ID')
+        custom[key] = node.get('formatCode', '')
+    result = []
+    for node in root.findall(ns + 'cellXfs/' + ns + 'xf'):
+        key = number(node.get('numFmtId', '0'), 0, 2147483647, 'number format ID')
+        result.append((key, custom.get(key, BUILTIN_FORMATS.get(key))))
+    return result
+
+def xlsx_cell(cell, ns, shared, formats):
+    typ = cell.get('t', 'n')
+    value = cell.findtext(ns + 'v', '') or ''
+    if typ == 's':
+        index = number(value, 0, MAX_SHARED_STRINGS - 1, 'shared string index')
+        if index >= len(shared):
+            raise ParseError('Shared string index outside table')
+        value = shared[index]
+    elif typ == 'inlineStr':
+        inline = cell.find(ns + 'is')
+        value = ''.join(n.text or '' for n in inline.iter(ns + 't')) if inline is not None else ''
+    elif typ == 'b':
+        if value not in ('0', '1'):
+            raise ParseError('Invalid boolean cell value')
+    elif typ not in ('n', 'str', 'e', 'd'):
+        raise ParseError('Unsupported cell value type')
+    result = {'type': typ, 'value': value}
+    formula = cell.find(ns + 'f')
+    if formula is not None:
+        result['formula'] = formula.text or ''
+        result['formula_attributes'] = dict(formula.attrib)
+        result['cached_value_present'] = cell.find(ns + 'v') is not None and cell.find(ns + 'v').text is not None
+    if cell.get('s') is not None:
+        index = number(cell.get('s'), 0, MAX_XML_NODES, 'style index')
+        if index >= len(formats):
+            raise ParseError('Style index outside table')
+        result['numFmtId'], fmt = formats[index]
+        if fmt is not None:
+            result['formatCode'] = fmt
+    return result
+
+def parse_xlsx(data, report):
+    report.notes.append('Addressed raw cells; formulas are not recalculated; number formats are reported, not rendered.')
+    with Package(data) as package:
+        workbook = package.xml('xl/workbook.xml')
+        ns = namespace(workbook, S_NAMESPACES, 'workbook')
+        rels = package.relationships('xl/workbook.xml')
+        shared = shared_strings(package, ns)
+        formats = styles(package)
+        properties = workbook.find(ns + 'workbookPr')
+        date1904 = properties.get('date1904', '0') if properties is not None else '0'
+        report.add('# date_system: ' + ('1904' if date1904 in ('1', 'true') else '1900'))
+        sheets = workbook.findall(ns + 'sheets/' + ns + 'sheet')
+        if not sheets:
+            report.warn('Workbook contains no readable worksheets', 'no_sheets')
+        for sheet in sheets:
+            if report.stopped or not report.count('sheets', MAX_SHEETS):
+                break
+            target = related(rels, relationship_id(sheet), 'worksheet')
+            title = sheet.get('name', '')
+            report.add('# sheet ' + q(title) + ' state=' + q(sheet.get('state', 'visible')))
+            root = package.xml(target)
+            sns = namespace(root, S_NAMESPACES, 'worksheet')
+            merges = root.findall(sns + 'mergeCells/' + sns + 'mergeCell')
+            for index, merged in enumerate(merges):
+                if report.stopped:
+                    break
+                if index >= MAX_MERGES:
+                    report.warn('Merged-range limit reached', 'merge_limit')
+                    break
+                span = merged.get('ref', '')
+                ends = span.split(':')
+                if len(ends) != 2:
+                    raise ParseError('Invalid merged range')
+                a, b = coordinate(ends[0]), coordinate(ends[1])
+                if a[0] > b[0] or a[1] > b[1]:
+                    raise ParseError('Reversed merged range')
+                report.add('# merge ' + span)
+            seen_rows, seen_cells = set(), set()
+            for row in root.findall(sns + 'sheetData/' + sns + 'row'):
+                if report.stopped or not report.count('rows', MAX_ROWS):
+                    break
+                rnum = number(row.get('r'), 1, 1048576, 'row number')
+                if rnum in seen_rows:
+                    raise ParseError('Duplicate row number')
+                seen_rows.add(rnum)
+                report.add('# row ' + str(rnum))
+                for cell in row.findall(sns + 'c'):
+                    if report.stopped or not report.count('cells', MAX_CELLS):
+                        break
+                    ref = cell.get('r')
+                    _, actual_row = coordinate(ref)
+                    if actual_row != rnum or ref in seen_cells:
+                        raise ParseError('Duplicate or inconsistent cell coordinate')
+                    seen_cells.add(ref)
+                    report.add(ref + '\t' + dumps(xlsx_cell(cell, sns, shared, formats)))
+
+class WordReader:
+    def __init__(self, report, ns):
+        self.report, self.ns = report, ns
+        self.tables = 0
+        self.references = {'footnote': set(), 'endnote': set()}
+
+    def inline(self, paragraph):
+        output = []
+        def walk(element):
+            tag = element.tag
+            if tag == self.ns + 't':
+                output.append(element.text or '')
+            elif tag == self.ns + 'delText':
+                output.append('[deleted: ' + (element.text or '') + ']')
+                self.report.warn('Tracked deletions are explicitly marked')
+            elif tag == self.ns + 'tab':
+                output.append('\t')
+            elif tag in (self.ns + 'br', self.ns + 'cr'):
+                output.append('\n')
+            elif tag in (self.ns + 'footnoteReference', self.ns + 'endnoteReference'):
+                kind = 'footnote' if tag.endswith('}footnoteReference') else 'endnote'
+                key = element.get(self.ns + 'id')
+                if key is None or not re.fullmatch(r'-?[0-9]{1,10}', key):
+                    raise ParseError('Invalid note reference')
+                self.references[kind].add(key)
+                output.append('[' + kind + ':' + key + ']')
+            else:
+                for child in element:
+                    walk(child)
+        walk(paragraph)
+        return ''.join(output)
+
+    def blocks(self, parent, depth=0):
+        if depth > 8:
+            self.report.warn('Nested table/wrapper limit reached', 'word_nesting')
+            return
+        for child in parent:
+            if self.report.stopped:
+                return
+            if child.tag == self.ns + 'p':
+                self.report.add(self.inline(child))
+            elif child.tag == self.ns + 'tbl':
+                self.tables += 1
+                label = str(self.tables)
+                self.report.add('# table ' + label)
+                for row_index, row in enumerate(child.findall(self.ns + 'tr'), 1):
+                    if self.report.stopped or not self.report.count('rows', MAX_ROWS):
+                        return
+                    for col_index, cell in enumerate(row.findall(self.ns + 'tc'), 1):
+                        if self.report.stopped or not self.report.count('cells', MAX_CELLS):
+                            return
+                        props = cell.find(self.ns + 'tcPr')
+                        span, merge = None, None
+                        if props is not None:
+                            element = props.find(self.ns + 'gridSpan')
+                            if element is not None:
+                                span = element.get(self.ns + 'val')
+                            element = props.find(self.ns + 'vMerge')
+                            if element is not None:
+                                merge = element.get(self.ns + 'val', 'continue')
+                        info = {'table': label, 'row': row_index, 'cell': col_index}
+                        if span is not None:
+                            info['gridSpan'] = span
+                        if merge is not None:
+                            info['vMerge'] = merge
+                        self.report.add('# cell ' + dumps(info))
+                        self.blocks(cell, depth + 1)
+                        self.report.add('# end cell')
+                self.report.add('# end table ' + label)
+            elif child.tag == self.ns + 'sdt':
+                contents = child.find(self.ns + 'sdtContent')
+                if contents is not None:
+                    self.blocks(contents, depth + 1)
+            elif child.tag in (self.ns + 'customXml', self.ns + 'ins', self.ns + 'del'):
+                self.blocks(child, depth + 1)
+            elif child.tag not in (self.ns + 'sectPr', self.ns + 'tcPr'):
+                self.report.warn('Unsupported Word block skipped: ' + str(child.tag)[:100], 'unsupported_word_block')
+
+def parse_docx(data, report):
+    report.notes.append('Body order and nested tables are represented; headers/footers are listed separately by section. Page layout is not reproduced.')
+    with Package(data) as package:
+        root = package.xml('word/document.xml')
+        ns = namespace(root, W_NAMESPACES, 'document')
+        body = root.find(ns + 'body')
+        if body is None:
+            raise ParseError('Word document has no body')
+        rels = package.relationships('word/document.xml')
+        reader = WordReader(report, ns)
+        report.add('# body')
+        reader.blocks(body)
+        parts = {}
+        for section_index, section in enumerate(body.iter(ns + 'sectPr'), 1):
+            for ref in section:
+                if ref.tag not in (ns + 'headerReference', ns + 'footerReference'):
+                    continue
+                kind = 'header' if ref.tag == ns + 'headerReference' else 'footer'
+                target = related(rels, relationship_id(ref), kind)
+                parts.setdefault((kind, target), []).append({'section': section_index, 'variant': ref.get(ns + 'type', 'default')})
+        for (kind, target), uses in parts.items():
+            if report.stopped:
+                break
+            part = package.xml(target)
+            expected = 'hdr' if kind == 'header' else 'ftr'
+            own = namespace(part, W_NAMESPACES, expected)
+            if own != ns:
+                raise ParseError('Inconsistent Word part namespaces')
+            report.add('# ' + kind + ' ' + q(target) + ' references=' + dumps(uses))
+            reader.blocks(part)
+        for kind in ('footnote', 'endnote'):
+            wanted = reader.references[kind]
+            if not wanted or report.stopped:
+                continue
+            matches = [target for typ, target in rels.values()
+                       if typ in {uri + '/' + kind + 's' for uri in REL_NAMESPACES} and target]
+            if len(matches) != 1:
+                report.warn('Referenced ' + kind + ' part is missing or ambiguous', 'missing_notes')
+                continue
+            part = package.xml(matches[0])
+            own = namespace(part, W_NAMESPACES, kind + 's')
+            if own != ns:
+                raise ParseError('Inconsistent note namespace')
+            found = set()
+            for note in part.findall(ns + kind):
+                key = note.get(ns + 'id')
+                if key not in wanted:
+                    continue
+                if key in found:
+                    raise ParseError('Duplicate note ID')
+                found.add(key)
+                report.add('# ' + kind + ' ' + key)
+                reader.blocks(note)
+                if report.stopped:
+                    break
+            if wanted - found and not report.stopped:
+                report.warn('Some referenced ' + kind + ' entries are missing', 'missing_notes')
+
+def parse_text(data, report):
+    import codecs
+    limited = len(data) > MAX_TEXT_DECODE_BYTES
+    prefix = data[:MAX_TEXT_DECODE_BYTES]
+    if limited:
+        report.warn('Only a bounded prefix of the text input was decoded', 'text_input_prefix')
+    boms = [(b'\xff\xfe\x00\x00', 'utf-32-le'), (b'\x00\x00\xfe\xff', 'utf-32-be'),
+            (b'\xef\xbb\xbf', 'utf-8'), (b'\xff\xfe', 'utf-16-le'), (b'\xfe\xff', 'utf-16-be')]
+    encoding, payload = None, prefix
+    for bom, name in boms:
+        if prefix.startswith(bom):
+            encoding, payload = name, prefix[len(bom):]
+            break
+    if encoding is None:
+        if b'\x00' in prefix:
+            raise ParseError('Binary content or unsupported BOM-less UTF-16/UTF-32')
+        try:
+            text = codecs.getincrementaldecoder('utf-8')('strict').decode(payload, final=not limited)
+            encoding = 'utf-8'
+        except UnicodeDecodeError:
+            try:
+                text = payload.decode('cp1251')
+                encoding = 'cp1251'
+                report.warn('CP1251 encoding is assumed, not reliably detected', 'assumed_encoding')
+            except UnicodeDecodeError:
+                text = payload.decode('utf-8', errors='replace')
+                encoding = 'utf-8 (lossy)'
+                report.warn('Invalid text bytes were replaced', 'lossy_decoding')
+    else:
+        try:
+            text = codecs.getincrementaldecoder(encoding)('strict').decode(payload, final=not limited)
+        except UnicodeDecodeError:
+            text = payload.decode(encoding, errors='replace')
+            report.warn('Invalid BOM-declared text bytes were replaced', 'lossy_decoding')
+    report.encoding = encoding
+    bad = sum(1 for c in text if unicodedata.category(c) == 'Cc' and c not in '\r\n\t')
+    if '\x00' in text or bad / max(1, len(text)) > 0.01:
+        raise ParseError('Binary/control-heavy content detected')
+    if bad:
+        report.warn('Text contains control characters; output is escaped in JSON', 'control_characters')
+    for line in text.splitlines():
+        if not report.add(line):
+            break
+    if text.endswith(('\n', '\r')) and not report.stopped:
+        report.add('')
+
+def convert(name, suffix, data):
+    kind = 'docx' if suffix == '.docx' else 'xlsx' if suffix == '.xlsx' else 'text'
+    if suffix not in TEXT_EXTENSIONS | {'.docx', '.xlsx'}:
+        raise ParseError('Unsupported file extension')
+    report = Report(name, kind, len(data))
+    if kind == 'docx':
+        parse_docx(data, report)
+    elif kind == 'xlsx':
+        parse_xlsx(data, report)
+    else:
+        parse_text(data, report)
+    return report.result()
+
+def configure_limits():
+    import resource
+    for kind, limit in ((resource.RLIMIT_AS, 512 * 1024 * 1024), (resource.RLIMIT_CPU, 20)):
+        soft, hard = resource.getrlimit(kind)
+        bound = limit if hard == resource.RLIM_INFINITY else min(limit, hard)
+        if soft != resource.RLIM_INFINITY:
+            bound = min(bound, soft)
+        resource.setrlimit(kind, (bound, hard))
+    def expired(signum, frame):
+        raise ParseError('Parsing time limit exceeded')
+    signal.signal(signal.SIGALRM, expired)
+    signal.signal(signal.SIGXCPU, expired)
+    signal.alarm(30)
+
+def render(result, plain=False):
+    if plain:
+        meta = {key: value for key, value in result.items() if key != 'text'}
+        # JSON-quote body lines so terminal controls cannot become raw escape sequences.
+        body = '\n'.join(dumps(line)[1:-1] for line in result['text'].split('\n'))
+        encoded = ('# metadata: ' + dumps(meta) + '\n' + body + '\n').encode('utf-8')
+    else:
+        encoded = (dumps(result) + '\n').encode('utf-8')
+    if len(encoded) > MAX_OUTPUT_BYTES:
+        raise ParseError('Serialized output exceeds limit')
+    return encoded
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--plain', action='store_true', help='metadata line plus escaped readable text')
+    parser.add_argument('file')
+    args = parser.parse_args(argv)
+    try:
+        configure_limits()
+        home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+        name, suffix, data = read_input(args.file, [home / '.cache/talk-archive', home / 'workspace'])
+        result = convert(name, suffix, data)
+        output = render(result, args.plain)
+        sys.stdout.buffer.write(output)
+        return 0
+    except BrokenPipeError:
+        return 2
+    except MemoryError:
+        sys.stderr.write('{"status":"error","error":"MemoryError","message":"Memory limit exceeded"}\n')
+        return 2
+    except Exception as error:
+        message = str(error)[:600]
+        sys.stderr.write(dumps({'status': 'error', 'error': type(error).__name__, 'message': message}) + '\n')
+        return 2
+    finally:
+        signal.alarm(0)
+
+if __name__ == '__main__':
+    sys.exit(main())

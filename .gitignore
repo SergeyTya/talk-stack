@@ -1,0 +1,16 @@
+# Never commit state or secrets
+*.pyc
+__pycache__/
+*.bak*
+*.before-*
+*.tmp
+config.json
+api-password
+credentials.json
+session.json
+sessions/
+rooms.json
+passports/
+room-requests/
+room-deletions/
+mail-folders/

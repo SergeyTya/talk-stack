@@ -1,0 +1,49 @@
+#!/usr/bin/python3 -I
+"""Request approval, never execute a host script directly."""
+import argparse,json,os,re,socket,stat,sys
+from pathlib import Path
+WORKSPACE=Path('/home/opencode/workspace')
+SOCKET='/var/lib/talk-image-outbox/python-request.sock'
+def read_source(filename):
+    path=Path(filename)
+    if not path.is_absolute():raise ValueError('Use an absolute workspace path')
+    relative=path.relative_to(WORKSPACE)
+    if not relative.parts or '..' in relative.parts or path.suffix!='.py':raise ValueError('Expected workspace .py file')
+    directory=os.open(WORKSPACE,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        for part in relative.parts[:-1]:
+            child=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=directory)
+            os.close(directory);directory=child
+        fd=os.open(relative.parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=directory)
+        with os.fdopen(fd,'rb') as stream:
+            info=os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_nlink!=1 or info.st_size>4096:
+                raise ValueError('Only owned regular scripts up to 4096 bytes; no links')
+            data=stream.read(4097)
+        if not 0<len(data)<=4096:raise ValueError('Invalid script size')
+        return data.decode('utf-8')
+    finally:os.close(directory)
+def main():
+    parser=argparse.ArgumentParser(description='Submit a script for one human-approved host run')
+    parser.add_argument('--ticket',required=True)
+    parser.add_argument('--file',required=True)
+    parser.add_argument('--reason',required=True)
+    parser.add_argument('args',nargs=argparse.REMAINDER)
+    args=parser.parse_args()
+    if not re.fullmatch('[a-f0-9]{48}',args.ticket):raise ValueError('Invalid task ticket')
+    if not 1<=len(args.reason)<=300:raise ValueError('Reason must be 1..300 characters')
+    extra=args.args[1:] if args.args[:1]==['--'] else args.args
+    if len(extra)>32 or len(json.dumps(extra).encode())>2048:raise ValueError('Arguments exceed limit')
+    request={'ticket':args.ticket,'code':read_source(args.file),'reason':args.reason,'args':extra}
+    packet=json.dumps(request,ensure_ascii=False).encode()+b'\n'
+    if len(packet)>32768:raise ValueError('Request exceeds transport limit')
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as connection:
+        connection.settimeout(65);connection.connect(SOCKET);connection.sendall(packet)
+        with connection.makefile('rb') as stream:line=stream.readline(65537)
+    if len(line)>65536 or not line.endswith(b'\n'):raise ValueError('No valid request receipt; do not retry blindly')
+    result=json.loads(line);print(json.dumps(result,ensure_ascii=False))
+    return 0 if result.get('status')=='pending_approval' else 2
+if __name__=='__main__':
+    try:sys.exit(main())
+    except Exception as error:
+        print(json.dumps({'status':'error','message':str(error)},ensure_ascii=False));sys.exit(2)

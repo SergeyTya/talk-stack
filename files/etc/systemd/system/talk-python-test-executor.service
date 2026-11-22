@@ -1,0 +1,29 @@
+[Unit]
+Description=Human-approved system Python executor
+After=local-fs.target
+
+[Service]
+Type=simple
+User=root
+Group=talkbot
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/talk-python-test-executor.py
+Restart=on-failure
+RestartSec=2s
+RuntimeDirectory=talk-python-executor
+RuntimeDirectoryMode=0750
+StateDirectory=talk-python-executor
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/run/talk-python-executor /var/lib/talk-python-executor
+LimitNOFILE=128
+
+[Install]
+WantedBy=multi-user.target

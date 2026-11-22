@@ -1,0 +1,257 @@
+{
+ "version": "TALKREPO_V1",
+ "files": {
+  "/etc/systemd/system/opencode-background.service": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o644",
+   "kind": "track",
+   "sha256": "f726f54e34ee118ea1ca8419a5f87088a299eafa4655c4e63c94bae25845f49b"
+  },
+  "/etc/systemd/system/talk-opencode.service": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o644",
+   "kind": "track",
+   "sha256": "f64db8345ae6a06db990b8842c9df972376fabea75eb47e29ada6dfeee344957"
+  },
+  "/etc/systemd/system/talk-opencode.service.d/80-image-outbox.conf": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o644",
+   "kind": "track",
+   "sha256": "38bc3b11b7df8bdad78917acd36554754fcdf16603a587b883559deb6c9e955d"
+  },
+  "/etc/systemd/system/talk-opencode.service.d/opencode.conf": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o644",
+   "kind": "track",
+   "sha256": "7a7fdba4b758e2b8ec29d01f1a1f603c4edd198b26ef808d4944c713ef1eb7c4"
+  },
+  "/etc/systemd/system/talk-opencode.service.d/talkbot.conf": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o644",
+   "kind": "track",
+   "sha256": "8daf2cef9b6242644813ecbf75f4643de2aa424626c32bd75e121c03503dbdde"
+  },
+  "/etc/systemd/system/talk-python-test-executor.service": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o644",
+   "kind": "track",
+   "sha256": "0530e7bc801695713eb97f7cc5ae128e11326598828b1d2f3f9599e13b25af2c"
+  },
+  "/opt/talk-opencode/adapter.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "da28378954c42f8be8e34d09c2e0ca15427c605bcfb4dcbedbc43c27e03da5a7"
+  },
+  "/opt/talk-opencode/approval_probe.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "3e597ee34f0956ced906950f9630b35973bbc89a8795e78db4ca451abd6fc743"
+  },
+  "/opt/talk-opencode/approval_status_context.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "496293c2003ec3a2f1d33afd559d69b112bead934710a8fd6d353d912feb51e6"
+  },
+  "/opt/talk-opencode/approval_trace.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "07e3a2486a01cfd54b71043fbbf74c9d5d678383df50fc9eef560ca43985fb9d"
+  },
+  "/opt/talk-opencode/approved_python.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "91f1e21544f92aff470651e8c99a56144b049def14edc4f274b7363f0dac5a8b"
+  },
+  "/opt/talk-opencode/approved_resume.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "50a70e54b078d868053315611ea6025a950cba6623308065277619a15f395f52"
+  },
+  "/opt/talk-opencode/balance_bridge.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "0a0e6c02d554b8aa74ab2e1ae873310b1bb551c8a3340dd9273b2a215d635bbb"
+  },
+  "/opt/talk-opencode/bridge.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "5c5451f1b1d80f4321e765817ba17fc84ff641f3e37289ae80f34c820a60a989"
+  },
+  "/opt/talk-opencode/cancel_control.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "c5dcc3179232b6d922fdbf6b0ca9eb0818566f966916221d9399b787ac12aa31"
+  },
+  "/opt/talk-opencode/delete_room_bridge.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "170fd23e38b2503d2fb8a703b280dd9979f0b8a9d33ad70e7cb03ceb06d2f324"
+  },
+  "/opt/talk-opencode/image_outbox.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "bd12a9bb1a29c9f0b5c2bea4d016079da0ae694bf20b1b734f6f56897d05e8fb"
+  },
+  "/opt/talk-opencode/mail_bridge.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "1763003b9ec87a3ba95db5deee9bd29dbe0a8174bc8da49f4ef8fb15fc5bde4b"
+  },
+  "/opt/talk-opencode/model_bridge.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "910a26a0908f6185531c2abc2fa5867eb9c6ced28f53a94dbb56d4aa0783327a"
+  },
+  "/opt/talk-opencode/model_profiles.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "ccf49456f7d342a38699a832ebd7b73e9388590df693b75996db54dfb3119349"
+  },
+  "/opt/talk-opencode/project_passport.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "88745a97d54e54abf3908af583077343976cf6b529d8039c3493039981f68420"
+  },
+  "/opt/talk-opencode/room_bridge.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "e5f776964b5477697e34d4f98a0ee828695ae7be269aa8ea55d7e2e0e44b3a18"
+  },
+  "/opt/talk-opencode/room_context.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "ae24cf030738ecc066b55f470e46ae4058b8db7864abb695fef12c00e32cd7e6"
+  },
+  "/opt/talk-opencode/system_python_test.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "8b3973ecfaad046c3cf3c4cdef7d01df98a6044554e77c340ce553d0dedf178b"
+  },
+  "/opt/talk-opencode/talk_archive_tool.py": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o654",
+   "kind": "deploy",
+   "sha256": "394790a8904d164b09f666b76c0b4f1bcbfe0f85463d30681c19119cfd98c9c3"
+  },
+  "/opt/talk-opencode/talk_event_progress.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "f477b8bfbae33d17cb4faf503e372f3490dd48ce1bac7305ef187a593c07edfe"
+  },
+  "/opt/talk-opencode/talk_reactions.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "3935240af835937cb0d4d9d68806a3bbe53e4afa1a853abc520dfa9394052099"
+  },
+  "/opt/talk-opencode/talk_typing.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "7426f27179f67f51ccddc36c8b3d210f2a2e6f98455da92caabbd280431c5fe9"
+  },
+  "/opt/talk-opencode/thinking_bridge.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o650",
+   "kind": "deploy",
+   "sha256": "dac9c0a497b5d7ea566e63a6fdf2b7cae634144a220dde422c76f26dbfcecc4b"
+  },
+  "/usr/local/bin/talk-archive": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o755",
+   "kind": "deploy",
+   "sha256": "f33761b2af860cf46372c5e657aa7d5e08c9f2bc1b908c1441bdfc47e3749e12"
+  },
+  "/usr/local/bin/talk-parse": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o755",
+   "kind": "deploy",
+   "sha256": "0e53f7dd8170a420ff864e613378a5a2e5f796dd810027beba202105e03b9e41"
+  },
+  "/usr/local/bin/talk-python": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o755",
+   "kind": "deploy",
+   "sha256": "980e37d4179b3a3708419e5d34b44a84312e7826a234b962021bed59630bda49"
+  },
+  "/usr/local/bin/talk-python-request": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o755",
+   "kind": "deploy",
+   "sha256": "1e4315ed7f0c484212be9c55f18dce3d64d1066424b888d4895cb7cdf359c979"
+  },
+  "/usr/local/bin/talk-send-image": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o755",
+   "kind": "deploy",
+   "sha256": "3466f4d0c8e18e694cdb606507259dbc78a74e894ceca1e85f1e0da0f0b06c2f"
+  },
+  "/usr/local/sbin/README-talk-stack.md": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o600",
+   "kind": "deploy",
+   "sha256": "14efd6b7bf22e621f662e606a2c5b157e18140dc0946245d9c3598d928e9fa6d"
+  },
+  "/usr/local/sbin/talk-stack": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o700",
+   "kind": "deploy",
+   "sha256": "f086e0623ef3829b4ddb6d658a8d8552e1cd7a2c5c1a49f4493310a2481b4488"
+  }
+ }
+}
