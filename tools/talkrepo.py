@@ -48,6 +48,7 @@ track  /home/opencode/.config/opencode/opencode.jsonc
 track  /home/opencode/.config/opencode/*.md
 track  /home/opencode/workspace/AGENTS.md
 track  /etc/sudoers.d/talk*
+track  /usr/local/libexec/talk-*
 
 ignore */backup-*
 ignore *.bak*
@@ -57,7 +58,6 @@ ignore *-tmp
 ignore *.tmp
 ignore *.pyc
 ignore */__pycache__/*
-ignore */.*
 """
 
 GITIGNORE = """\
