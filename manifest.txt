@@ -27,4 +27,4 @@ ignore *-tmp
 ignore *.tmp
 ignore *.pyc
 ignore */__pycache__/*
-ignore */.*
+track  /usr/local/libexec/talk-*

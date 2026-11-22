@@ -43,6 +43,13 @@
    "kind": "track",
    "sha256": "0530e7bc801695713eb97f7cc5ae128e11326598828b1d2f3f9599e13b25af2c"
   },
+  "/home/opencode/.config/opencode/opencode.jsonc": {
+   "owner": "opencode",
+   "group": "opencode",
+   "mode": "0o664",
+   "kind": "track",
+   "sha256": "521de352155719b1ab9fa2d48ad4efa115a7e9dc37f4017856f63fd84d737896"
+  },
   "/opt/talk-opencode/adapter.py": {
    "owner": "root",
    "group": "talkbot",
@@ -238,6 +245,13 @@
    "mode": "0o755",
    "kind": "deploy",
    "sha256": "3466f4d0c8e18e694cdb606507259dbc78a74e894ceca1e85f1e0da0f0b06c2f"
+  },
+  "/usr/local/libexec/talk-python-test-executor.py": {
+   "owner": "root",
+   "group": "root",
+   "mode": "0o755",
+   "kind": "track",
+   "sha256": "e81b793970f90a4922f200598b2ac035bcb77c82786dbc7a1f415f2ffd74df30"
   },
   "/usr/local/sbin/README-talk-stack.md": {
    "owner": "root",
