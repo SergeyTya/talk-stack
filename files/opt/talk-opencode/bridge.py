@@ -1002,6 +1002,7 @@ rules.extend([{'action': 'shell', 'resource': 'talk-send-image', 'effect': 'allo
 rules.extend([{'action': 'shell', 'resource': 'talk-python', 'effect': 'allow'}, {'action': 'shell', 'resource': 'talk-python *', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-python', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-python *', 'effect': 'allow'}])
 rules.extend([{'action': 'shell', 'resource': 'talk-python-request', 'effect': 'allow'}, {'action': 'shell', 'resource': 'talk-python-request *', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-python-request', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-python-request *', 'effect': 'allow'}])
 rules.extend([{'action': 'shell', 'resource': 'talk-parse', 'effect': 'allow'}, {'action': 'shell', 'resource': 'talk-parse *', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-parse', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-parse *', 'effect': 'allow'}])
+rules.extend([{'action': 'shell', 'resource': 'git', 'effect': 'allow'}, {'action': 'shell', 'resource': 'git *', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/bin/git', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/bin/git *', 'effect': 'allow'}])
 model = {"providerID": "deepseek", "id": "deepseek-flash"}
 
 def save(state):

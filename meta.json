@@ -102,9 +102,9 @@
   "/opt/talk-opencode/bridge.py": {
    "owner": "root",
    "group": "talkbot",
-   "mode": "0o650",
+   "mode": "0o640",
    "kind": "deploy",
-   "sha256": "5c5451f1b1d80f4321e765817ba17fc84ff641f3e37289ae80f34c820a60a989"
+   "sha256": "bc16cb73c8c408d18ed2c17cce44519f64fa4c0bbc1eb045cc0c1cf804f421a4"
   },
   "/opt/talk-opencode/cancel_control.py": {
    "owner": "root",
