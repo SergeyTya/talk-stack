@@ -1060,6 +1060,8 @@ def handle(event, send, *, _approved_resume=None):
     image_job = None
     approval_ticket = None
     job = None
+    usage_before = None  # USAGE_ALERTS_V1
+    usage_alert_text = None  # USAGE_ALERTS_V1
     try:
         with cancel_control.lock:
             state = json.loads(state_path.read_text())
@@ -1222,6 +1224,7 @@ def handle(event, send, *, _approved_resume=None):
             if session.get("permissions") != rules:
                 send("Запрос отменён: разрешения инструментов отличаются от ожидаемых.")
                 return
+            usage_before = session  # USAGE_ALERTS_V1
             selected = session.get("model") or {}
             if not is_allowed_model(selected):
                 send("Запрос отменён: модель не входит в разрешённые профили.")
@@ -1431,6 +1434,14 @@ def handle(event, send, *, _approved_resume=None):
                         _approved_resume["phase"] = "terminal_observed"
                         _approved_resume["outcome"] = final.get("outcome")
 
+                # USAGE_ALERTS_V1: analytics must never block delivery
+                try:
+                    import usage_alerts
+                    usage_alert_text = usage_alerts.build_alert(
+                        fresh, usage_before, api("GET", f"/api/session/{sid}")["data"], selected
+                    )
+                except Exception as usage_error:
+                    print("Usage alert unavailable:", type(usage_error).__name__, flush=True)
                 if final.get("outcome") != "succeeded":
                     progress.finish(False)
                     if cancelled:
@@ -1485,6 +1496,11 @@ def handle(event, send, *, _approved_resume=None):
         else:
             send("Не удалось выполнить запрос. Подробности ошибки скрыты.")
     finally:
+        if usage_alert_text:  # USAGE_ALERTS_V1
+            try:
+                send(usage_alert_text)
+            except Exception as usage_send_error:
+                print("Usage alert send:", type(usage_send_error).__name__, flush=True)
         if approval_ticket:
             approved_python.close_ticket(approval_ticket)
         if image_job:
