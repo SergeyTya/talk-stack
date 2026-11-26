@@ -1,5 +1,6 @@
 # USAGE_ALERTS_V1
-"""Post-answer warnings about token usage. Must never break answer delivery."""
+# USAGE_LEVEL_V1
+"""Post-answer token usage warnings and traffic-light level. Must never break delivery."""
 import json
 from pathlib import Path
 
@@ -10,7 +11,10 @@ DEFAULTS = {
     "cost_usd": 0.10,
     "cache_hit_min": 0.60,
     "cache_check_min_tokens": 50000,
+    "yellow_ratio": 0.5,
+    "level_reaction": 1,
 }
+EMOJI = {"green": "🟢", "yellow": "🟡", "red": "🔴"}
 CONFIG = Path.home() / ".config/talk-opencode/usage_alerts.json"
 
 
@@ -65,7 +69,8 @@ def _error_text(error):
     return _short(error)
 
 
-def build_alert(fresh, before, after, model):
+def assess(fresh, before, after, model):
+    """Return (level_emoji_or_None, warning_text_or_None)."""
     limits = _thresholds()
     assistants = [
         m for m in (fresh or [])
@@ -75,6 +80,7 @@ def build_alert(fresh, before, after, model):
     local = model.get("providerID") == "ollama-pc"
     request_limit = limits["local_request_tokens"] if local else limits["request_tokens"]
     lines = []
+    ratios = []
 
     biggest, biggest_size = None, 0
     for message in assistants:
@@ -83,6 +89,8 @@ def build_alert(fresh, before, after, model):
         if size > biggest_size:
             biggest, biggest_size = t, size
 
+    if request_limit > 0:
+        ratios.append(biggest_size / request_limit)
     if biggest_size >= request_limit:
         lines.append(
             f"Размер одного запроса к модели дошёл до {_fmt(biggest_size)} токенов "
@@ -97,6 +105,10 @@ def build_alert(fresh, before, after, model):
     else:
         fresh_input = sum(_tokens(m)["input"] for m in assistants)
         cost = 0
+    if limits["fresh_input_tokens"] > 0:
+        ratios.append(fresh_input / limits["fresh_input_tokens"])
+    if limits["cost_usd"] > 0:
+        ratios.append(cost / limits["cost_usd"])
     if fresh_input >= limits["fresh_input_tokens"]:
         lines.append(
             f"Свежий (некешированный) вход за задание: {_fmt(fresh_input)} токенов "
@@ -127,6 +139,18 @@ def build_alert(fresh, before, after, model):
             f"Последняя: {_error_text(errors[-1])}"
         )
 
-    if not lines:
-        return None
-    return "⚠️ Предупреждение о расходе:\n" + "\n".join("- " + line for line in lines)
+    if lines:
+        level = "red"
+    elif ratios and max(ratios) >= limits["yellow_ratio"]:
+        level = "yellow"
+    else:
+        level = "green"
+    emoji = EMOJI[level] if limits["level_reaction"] else None
+    text = None
+    if lines:
+        text = "⚠️ Предупреждение о расходе:\n" + "\n".join("- " + line for line in lines)
+    return emoji, text
+
+
+def build_alert(fresh, before, after, model):
+    return assess(fresh, before, after, model)[1]

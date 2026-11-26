@@ -25,6 +25,18 @@ class Progress:
             except Exception as error:
                 print("Reaction:", type(error).__name__, flush=True)
 
+    def add(self, emoji):  # USAGE_LEVEL_V1
+        with self.lock:
+            if self.closed or not self.callback or not self.message_id:
+                return
+            try:
+                if emoji in self.current:
+                    return
+                if self.callback("POST", self.message_id, emoji):
+                    self.current.append(emoji)
+            except Exception as error:
+                print("Reaction:", type(error).__name__, flush=True)
+
     def start(self):
         self.change("⚙️")
         self.timer = threading.Timer(30, self.change, args=("😢",))

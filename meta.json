@@ -104,7 +104,7 @@
    "group": "talkbot",
    "mode": "0o640",
    "kind": "deploy",
-   "sha256": "6ed4dd96d96db234241a4e5ea3a5c0f6fedc02d0d99aa2c529464ccba4e9685a"
+   "sha256": "09fe3de9e8f002729d0fc365d6447d32c7464dee818732d17532f572bbde290f"
   },
   "/opt/talk-opencode/cancel_control.py": {
    "owner": "root",
@@ -195,7 +195,7 @@
    "group": "talkbot",
    "mode": "0o650",
    "kind": "deploy",
-   "sha256": "3935240af835937cb0d4d9d68806a3bbe53e4afa1a853abc520dfa9394052099"
+   "sha256": "7c72f6f4414f19c195a5663bcb7341960737038d4b70c7efccb9751b71824d16"
   },
   "/opt/talk-opencode/talk_typing.py": {
    "owner": "root",
@@ -216,7 +216,7 @@
    "group": "talkbot",
    "mode": "0o640",
    "kind": "deploy",
-   "sha256": "a4aeab2932fd059a79edbc5692253adcbd24bce1067e604418222aeea521c493"
+   "sha256": "3c47849ea49d8c5ddcd9939b7315fdc8484a482af96cc312e077ffc81a83f130"
   },
   "/usr/local/bin/talk-archive": {
    "owner": "root",

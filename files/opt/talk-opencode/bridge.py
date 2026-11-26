@@ -1062,6 +1062,7 @@ def handle(event, send, *, _approved_resume=None):
     job = None
     usage_before = None  # USAGE_ALERTS_V1
     usage_alert_text = None  # USAGE_ALERTS_V1
+    usage_emoji = None  # USAGE_LEVEL_V1
     try:
         with cancel_control.lock:
             state = json.loads(state_path.read_text())
@@ -1437,7 +1438,7 @@ def handle(event, send, *, _approved_resume=None):
                 # USAGE_ALERTS_V1: analytics must never block delivery
                 try:
                     import usage_alerts
-                    usage_alert_text = usage_alerts.build_alert(
+                    usage_emoji, usage_alert_text = usage_alerts.assess(  # USAGE_LEVEL_V1
                         fresh, usage_before, api("GET", f"/api/session/{sid}")["data"], selected
                     )
                 except Exception as usage_error:
@@ -1507,6 +1508,11 @@ def handle(event, send, *, _approved_resume=None):
             image_job.close()
         if event_progress:
             event_progress.close()
+        if usage_emoji and progress:  # USAGE_LEVEL_V1
+            try:
+                progress.add(usage_emoji)
+            except Exception as usage_emoji_error:
+                print("Usage emoji:", type(usage_emoji_error).__name__, flush=True)
         if progress:
             progress.close()
         with cancel_control.lock:
