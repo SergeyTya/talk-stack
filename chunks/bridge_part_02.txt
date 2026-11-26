@@ -1,0 +1,400 @@
+        "resource": "hostname",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "hostname *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/hostname",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/hostname *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "id",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "id *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/id",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/id *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "uname",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "uname *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/uname",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/uname *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "date",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "date *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/date",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/date *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "echo",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "echo *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/echo",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/echo *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "which",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "which *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/which",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/which *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "md5sum",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "md5sum *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/md5sum",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/md5sum *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "sha1sum",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "sha1sum *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/sha1sum",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/sha1sum *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "sha256sum",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "sha256sum *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/sha256sum",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/sha256sum *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "sha512sum",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "sha512sum *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/sha512sum",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/sha512sum *",
+        "effect": "allow"
+    }
+]
+
+rules.extend([{'action': 'shell', 'resource': 'talk-send-image', 'effect': 'allow'}, {'action': 'shell', 'resource': 'talk-send-image *', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-send-image', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-send-image *', 'effect': 'allow'}])
+rules.extend([{'action': 'shell', 'resource': 'talk-python', 'effect': 'allow'}, {'action': 'shell', 'resource': 'talk-python *', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-python', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-python *', 'effect': 'allow'}])
+rules.extend([{'action': 'shell', 'resource': 'talk-python-request', 'effect': 'allow'}, {'action': 'shell', 'resource': 'talk-python-request *', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-python-request', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-python-request *', 'effect': 'allow'}])
+rules.extend([{'action': 'shell', 'resource': 'talk-parse', 'effect': 'allow'}, {'action': 'shell', 'resource': 'talk-parse *', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-parse', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/local/bin/talk-parse *', 'effect': 'allow'}])
+rules.extend([{'action': 'shell', 'resource': 'git', 'effect': 'allow'}, {'action': 'shell', 'resource': 'git *', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/bin/git', 'effect': 'allow'}, {'action': 'shell', 'resource': '/usr/bin/git *', 'effect': 'allow'}])
+model = {"providerID": "deepseek", "id": "deepseek-flash"}
+
+def save(state):
+    with cancel_control.lock:
+        state_path = current_session_path()
+        temporary = state_path.with_suffix(".tmp")
+        with temporary.open("w") as f:
+            json.dump(state, f, indent=2)
+            f.write("\n")
+        temporary.chmod(0o600)
+        os.replace(temporary, state_path)
+
+def message_text(event):
+    content = (event.get("object") or {}).get("content", "")
+    if isinstance(content, str):
+        try:
+            parsed = json.loads(content)
+        except ValueError:
+            return content
+        if isinstance(parsed, dict):
+            return parsed.get("message", "")
+        return content
+    if isinstance(content, dict):
+        return content.get("message", "")
+    return ""
+
+def handle(event, send, *, _approved_resume=None):
+    state_path = current_session_path()
+    text = message_text(event)
+    if not isinstance(text, str):
+        return
+    text = text.strip()
+    # Service commands are handled earlier in the chain.
+    # Any remaining message starting with ! is escaped.
+    # PROJECT_PASSPORT_V1: user-only passport commands, never sent to OpenCode.
+    if _approved_resume is None and (text == "!паспорт" or text.startswith("!паспорт ")):
+        import project_passport
+        return project_passport.command(event, text, send)
+    if not text or text.startswith("!"):
+        return
+
+    prompt = text
+    if len(prompt) > 12000:
+        send("Слишком длинное задание. Лимит этого адаптера — 12000 символов.")
+        return
+    if _approved_resume is not None:
+        _approved_resume["lock_taken"] = True
+    elif not busy.acquire(blocking=False):
+        send("Предыдущее задание ещё выполняется. Дождись ответа.")
+        return
+
+    submitted = False
+    progress = None
+    event_progress = None
+    image_job = None
+    approval_ticket = None
+    job = None
+    try:
+        with cancel_control.lock:
+            state = json.loads(state_path.read_text())
+
+            password = (folder / "api-password").read_text(
+                encoding="utf-8"
+            ).strip()
+            if not password:
+                raise RuntimeError("password")
+
+            token = base64.b64encode(
+                ("opencode:" + password).encode()
+            ).decode()
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+            def api(method, path, payload=None):
+                request = urllib.request.Request(
+                    "http://127.0.0.1:49374" + path,
+                    data=None if payload is None else json.dumps(payload).encode(),
+                    method=method,
+                    headers={
+                        "Authorization": "Basic " + token,
+                        "Content-Type": "application/json",
+                        "Accept": "application/json"
+                    }
+                )
+                with opener.open(request, timeout=20) as response:
+                    body = response.read()
+                    return json.loads(body) if body else {}
+
+            sid = state["session_id"]
+            if _approved_resume is not None:
+                origin = _approved_resume["origin"]
+                if state.get("pending") or sid != origin.get("session_id"):
+                    _approved_resume["skip_reason"] = "сессия изменилась или осталось незавершённое задание"
+                    send("Автопродолжение пропущено: " + _approved_resume["skip_reason"] + ". Результат Python сохранён.")
+                    return
+
+            # TALK_PENDING_RECOVERY_V1
+            if state.get("pending"):
+                if state.get("reaction_message_id"):
+                    progress = Progress(send, state["reaction_message_id"], ("⚙️", "😢"))
+                history = api("GET", f"/api/session/{sid}/message")["data"]
+                if not isinstance(history, list):
+                    raise RuntimeError("Invalid recovery history")
+
+                def event_time(message):
+                    return (message.get("time") or {}).get("created") or 0
+
+                ordered = sorted(
+                    [m for m in history if isinstance(m, dict)],
+                    key=event_time,
+                )
+                latest = ordered[-1] if ordered else {}
+                baseline = state.get("pending_baseline_time")
+                previous_ids = state.get("pending_previous_ids")
+
+                tracked = (
+                    isinstance(baseline, (int, float))
+                    and isinstance(previous_ids, list)
+                )
+                legacy_finished = (
+                    not tracked
+                    and sid == "ses_e3e35014dffe7WXepjc70chPX2"
+                    and latest.get("id") == "msg_1ceb3de1e0010GEx2Jak1teKu3"
+                    and latest.get("type") == "idle"
+                    and latest.get("outcome") == "succeeded"
+                )
+
+                new_events = []
+                users = []
+                if tracked:
+                    known = set(previous_ids)
+                    new_events = [
+                        m for m in ordered
+                        if m.get("id") not in known
+                        and event_time(m) > baseline
+                    ]
+                    users = [m for m in new_events if m.get("type") == "user"]
+
+                tracked_finished = (
+                    tracked
+                    and len(users) == 1
+                    and latest.get("type") == "idle"
+                    and event_time(latest) > event_time(users[0])
+                )
+
+                if not (tracked_finished or legacy_finished):
+                    send(
+                        "Предыдущее задание ещё выполняется либо его завершение "
+                        "не удалось подтвердить. Новое задание не отправлено. "
+                        "Напиши позже — я повторно проверю статус."
+                    )
+                    return
+
+                if tracked_finished:
+                    answer_events = [
+                        m for m in new_events
+                        if event_time(m) > event_time(users[0])
+                        and m.get("type") == "assistant"
+                    ]
+                else:
+                    older_users = [
+                        m for m in ordered
+                        if m.get("type") == "user"
+                        and event_time(m) < event_time(latest)
+                    ]
+                    answer_events = []
+                    if older_users:
+                        last_user_time = event_time(older_users[-1])
+                        answer_events = [
+                            m for m in ordered
+                            if m.get("type") == "assistant"
+                            and last_user_time < event_time(m) < event_time(latest)
+                        ]
+
+                recovered_answer = "\n\n".join(
+                    part["text"]
+                    for message in answer_events
+                    for part in message.get("content", [])
+                    if isinstance(part, dict)
+                    and part.get("type") == "text"
+                    and isinstance(part.get("text"), str)
+                ).strip()
+
+                if recovered_answer == "[TALK_IMAGE_SENT_ONLY]":
+                    recovered_answer = ""
+
+                state["pending"] = False
+                state.pop("pending_baseline_time", None)
+                state.pop("pending_previous_ids", None)
+                save(state)
+
+                if latest.get("outcome") == "succeeded":
+                    send(
+                        "Предыдущее задание завершено. Блокировка снята. "
+                        "Текущее сообщение агенту не отправлялось; "
+                        "если это новое задание, повтори его."

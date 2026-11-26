@@ -1,0 +1,400 @@
+        "resource": "tee",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "tee *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/tee",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/tee *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "head",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "head *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/head",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/head *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "tail",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "tail *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/tail",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/tail *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "grep",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "grep *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/grep",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/grep *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "wc",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "wc *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/wc",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/wc *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "sed",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "sed *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/sed",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/sed *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "awk",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "awk *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/awk",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/awk *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "cut",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "cut *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/cut",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/cut *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "sort",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "sort *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/sort",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/sort *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "uniq",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "uniq *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/uniq",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/uniq *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "tr",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "tr *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/tr",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/tr *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "nl",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "nl *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/nl",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/nl *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "file",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "file *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/file",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/file *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "du",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "du *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/du",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/du *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "diff",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "diff *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/diff",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/diff *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "cmp",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "cmp *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/cmp",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/cmp *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "basename",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "basename *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/basename",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/basename *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "dirname",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "dirname *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/dirname",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/dirname *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "realpath",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "realpath *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/realpath",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/realpath *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "readlink",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "readlink *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/readlink",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/readlink *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",

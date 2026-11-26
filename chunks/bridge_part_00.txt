@@ -1,0 +1,400 @@
+from approval_status_context import build_context
+import approved_python
+from image_outbox import ImageJob
+import cancel_control
+from talk_event_progress import EventProgress
+from talk_reactions import Progress
+from pathlib import Path
+from room_context import session_path as current_session_path
+import base64
+import json
+import os
+import threading
+import time
+import urllib.request
+import urllib.error
+from model_profiles import is_allowed_model
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+folder = Path.home() / ".config/talk-opencode"
+state_path = folder / "session.json"
+busy = threading.Lock()
+rules = [
+    {
+        "action": "*",
+        "resource": "*",
+        "effect": "deny"
+    },
+    {
+        "action": "execute",
+        "resource": "*",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "pwd",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "whoami",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "uptime",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "df -h",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "free -h",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "curl",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "curl *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/curl",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/curl *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "ping",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "ping *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/ping",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/ping *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "getent",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "getent *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/getent",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/getent *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "ip",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "ip *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/sbin/ip",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/sbin/ip *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "cat",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "cat *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/cat",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/cat *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "pdfinfo",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "pdfinfo *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/pdfinfo",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/pdfinfo *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "pdftotext",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "pdftotext *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/pdftotext",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/pdftotext *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "pdftoppm",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "pdftoppm *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/pdftoppm",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/pdftoppm *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "pdfimages",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "pdfimages *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/pdfimages",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/pdfimages *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "tesseract",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "tesseract *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/tesseract",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/tesseract *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "talk-archive",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "talk-archive *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/local/bin/talk-archive",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/local/bin/talk-archive *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "ls",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "ls *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/ls",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/ls *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "find",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "find *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/find",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/find *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "stat",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "stat *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/stat",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/stat *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "mkdir",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "mkdir *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/mkdir",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/mkdir *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "touch",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "touch *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/touch",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/touch *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "printf",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "printf *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/printf",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
+        "resource": "/usr/bin/printf *",
+        "effect": "allow"
+    },
+    {
+        "action": "shell",
