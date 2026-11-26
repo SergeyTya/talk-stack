@@ -1,5 +1,9 @@
 import threading
 
+# STATUS_REACTIONS_V1: service emojis (gear/sad/check/cross). True restores them.
+STATUS_REACTIONS = False
+STATUS_EMOJI = ("⚙️", "😢", "✅", "❌")
+
 class Progress:
     def __init__(self, send, message_id, previous=None):
         self.callback = getattr(send, "react", None)
@@ -14,6 +18,12 @@ class Progress:
             if self.closed or not self.callback or not self.message_id:
                 return
             try:
+                if not STATUS_REACTIONS and emoji in STATUS_EMOJI:
+                    for previous in [e for e in self.current if e in STATUS_EMOJI]:
+                        if not self.callback("DELETE", self.message_id, previous):
+                            return
+                        self.current.remove(previous)
+                    return
                 if self.current == [emoji]:
                     return
                 for previous in list(self.current):

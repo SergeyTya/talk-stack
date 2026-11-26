@@ -195,7 +195,7 @@
    "group": "talkbot",
    "mode": "0o650",
    "kind": "deploy",
-   "sha256": "7c72f6f4414f19c195a5663bcb7341960737038d4b70c7efccb9751b71824d16"
+   "sha256": "e01d06449bf53235db2c9b0c16f93b83367ac0df818bb0e3d534928d9edc9499"
   },
   "/opt/talk-opencode/talk_typing.py": {
    "owner": "root",
