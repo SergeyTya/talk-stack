@@ -1062,6 +1062,8 @@ def handle(event, send, *, _approved_resume=None):
     job = None
     usage_before = None  # USAGE_ALERTS_V1
     usage_alert_text = None  # USAGE_ALERTS_V1
+    static_context = None  # STATIC_CONTEXT_V1
+    send_static = True  # STATIC_CONTEXT_V1
     usage_emoji = None  # USAGE_LEVEL_V1
     try:
         with cancel_control.lock:
@@ -1278,7 +1280,14 @@ def handle(event, send, *, _approved_resume=None):
             + "UTC: " + sent_utc.strftime("%Y-%m-%d %H:%M:%S UTC") + chr(10)
             + chr(10)
         )
-        archive_context = time_context + (
+        try:  # STATIC_CONTEXT_V1
+            import static_context
+            send_static = static_context.due(state, sid)
+        except Exception as static_error:
+            print("Static context unavailable:", type(static_error).__name__, flush=True)
+            static_context = None
+            send_static = True
+        archive_static = (
             "[Контекст интеграции Nextcloud Talk]" + chr(10)
             + "Текущая комната: " + archive_room + chr(10)
             + "Если задание требует найти сообщения или вложения "
@@ -1312,21 +1321,28 @@ def handle(event, send, *, _approved_resume=None):
             + chr(10)
             + "[Задание пользователя]" + chr(10)
         )
+        archive_context = time_context + (
+            archive_static if send_static else static_context.reminder(archive_room)
+        )
         if _approved_resume is None:
             try:
                 image_job = ImageJob(archive_room)
                 with cancel_control.lock:
                     job.image_job = image_job
                 image_job.start()
-                archive_context += image_job.instructions() + "\n[Задание пользователя]\n"
+                archive_context += (
+                    image_job.instructions()
+                    if send_static or static_context is None or not static_context.short_blocks()
+                    else static_context.short_image(image_job.ticket)
+                ) + "\n[Задание пользователя]\n"
             except Exception as image_error:
                 if image_job:
                     image_job.close()
                 image_job = None
                 print("Talk image unavailable:", type(image_error).__name__, flush=True)
                 archive_context += "\nОтправка изображений в этом задании недоступна.\n"
-        archive_context += '\n[Python в песочнице]\nДля расчётов и создания файлов используй /usr/local/bin/talk-python --file /home/opencode/workspace/ИМЯ.py.\nСначала создай .py-файл разрешёнными shell-инструментами (например, printf или tee).\nНе запускай python3 напрямую и не пытайся обходить песочницу.\nВнутри Python рабочий каталог /work соответствует /home/opencode/workspace снаружи.\nПользуйся /work или относительными путями, а не /home/opencode внутри Python.\nСеть и домашняя конфигурация в песочницу не передаются. Нельзя устанавливать пакеты через pip.\nЕсть стандартная библиотека и только реально установленные системные модули; не выдумывай наличие matplotlib/numpy/PIL.\nЛимиты: 30 секунд реального времени, 15 секунд CPU на процесс, 512 MiB адресного пространства на процесс,\n32 MiB на один файл и 64 KiB общего stdout/stderr. Число процессов ограничено RLIMIT_NPROC=64 по UID.\nИнструмент возвращает JSON: status=ok, error, timeout или output_limit; проверяй status и exit_code.\nНе повторяй автоматически скрипт с побочными эффектами после ошибки или таймаута: файлы могли измениться.\nГотовую PNG/JPEG из /work отправляй talk-send-image, указав внешний путь /home/opencode/workspace/ИМЯ.png.\nВсе беседы используют один workspace: создавай уникальные имена и не изменяй чужие файлы.\n[Задание пользователя]\n'
-        archive_context += '\n[Парсинг файлов]\nПосле talk-archive fetch вложение скачивается в local_path. Текст (txt/md/код/csv) читай через cat. Для docx/xlsx: talk-parse --plain <local_path> — вернёт метаданные и текст (по умолчанию вывод — JSON).\n'
+        archive_context += '' if not send_static else '\n[Python в песочнице]\nДля расчётов и создания файлов используй /usr/local/bin/talk-python --file /home/opencode/workspace/ИМЯ.py.\nСначала создай .py-файл разрешёнными shell-инструментами (например, printf или tee).\nНе запускай python3 напрямую и не пытайся обходить песочницу.\nВнутри Python рабочий каталог /work соответствует /home/opencode/workspace снаружи.\nПользуйся /work или относительными путями, а не /home/opencode внутри Python.\nСеть и домашняя конфигурация в песочницу не передаются. Нельзя устанавливать пакеты через pip.\nЕсть стандартная библиотека и только реально установленные системные модули; не выдумывай наличие matplotlib/numpy/PIL.\nЛимиты: 30 секунд реального времени, 15 секунд CPU на процесс, 512 MiB адресного пространства на процесс,\n32 MiB на один файл и 64 KiB общего stdout/stderr. Число процессов ограничено RLIMIT_NPROC=64 по UID.\nИнструмент возвращает JSON: status=ok, error, timeout или output_limit; проверяй status и exit_code.\nНе повторяй автоматически скрипт с побочными эффектами после ошибки или таймаута: файлы могли измениться.\nГотовую PNG/JPEG из /work отправляй talk-send-image, указав внешний путь /home/opencode/workspace/ИМЯ.png.\nВсе беседы используют один workspace: создавай уникальные имена и не изменяй чужие файлы.\n[Задание пользователя]\n'
+        archive_context += '' if not send_static else '\n[Парсинг файлов]\nПосле talk-archive fetch вложение скачивается в local_path. Текст (txt/md/код/csv) читай через cat. Для docx/xlsx: talk-parse --plain <local_path> — вернёт метаданные и текст (по умолчанию вывод — JSON).\n'
         archive_context += build_context(archive_room)
         # PROJECT_PASSPORT_V1: read-only passport block.
         try:
@@ -1338,7 +1354,11 @@ def handle(event, send, *, _approved_resume=None):
         if _approved_resume is None:
             try:
                 approval_ticket = approved_python.new_ticket(archive_room)
-                archive_context += approved_python.instructions(approval_ticket)
+                archive_context += (
+                    approved_python.instructions(approval_ticket)
+                    if send_static or static_context is None or not static_context.short_blocks()
+                    else static_context.short_approval(approval_ticket)
+                )
             except Exception as approval_error:
                 print("Approval ticket unavailable:", type(approval_error).__name__, flush=True)
                 archive_context += "\nСистемные Python-запросы в этом задании недоступны.\n"
@@ -1373,6 +1393,12 @@ def handle(event, send, *, _approved_resume=None):
                 f"/api/session/{sid}/prompt",
                 {"text": archive_context + prompt},
             )
+            try:  # STATIC_CONTEXT_V1
+                if static_context is not None:
+                    static_context.mark(state, sid, send_static, len(archive_context))
+                    save(state)
+            except Exception as static_mark_error:
+                print("Static context mark:", type(static_mark_error).__name__, flush=True)
             if _approved_resume is not None:
                 _approved_resume["phase"] = "submitted"
         # TALK_LONG_WAIT_V1: observe only; never resubmit the prompt.
