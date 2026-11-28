@@ -238,3 +238,15 @@ def handle(event, send):
         from thinking_bridge import handle as handle_thinking
         return handle_thinking(event, send)
     return _model_commands_handle(event, send)
+
+
+# SESSION_RESET_V1: retain the existing dispatch chain.
+_session_reset_previous_handle = handle
+
+def handle(event, send):
+    text = message_text(event)
+    parts = text.strip().split(maxsplit=1) if isinstance(text, str) else []
+    if parts and parts[0] == '!сброс':
+        from reset_bridge import handle as handle_reset
+        return handle_reset(event, send)
+    return _session_reset_previous_handle(event, send)

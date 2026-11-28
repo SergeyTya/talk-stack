@@ -104,7 +104,7 @@
    "group": "talkbot",
    "mode": "0o640",
    "kind": "deploy",
-   "sha256": "b0ab09d573b598bd757fc458e8dfc640a9bdd121773fe3f1ac73a95ec03aed3a"
+   "sha256": "4d55ffa1ade2fd5abbe38d7e544fd73e9c4ec3bc916105353f5b6e735733b0fb"
   },
   "/opt/talk-opencode/cancel_control.py": {
    "owner": "root",
@@ -137,9 +137,9 @@
   "/opt/talk-opencode/model_bridge.py": {
    "owner": "root",
    "group": "talkbot",
-   "mode": "0o650",
+   "mode": "0o640",
    "kind": "deploy",
-   "sha256": "910a26a0908f6185531c2abc2fa5867eb9c6ced28f53a94dbb56d4aa0783327a"
+   "sha256": "887605e3a997d284a2c41d628e76369140a66267c8c960a5175b1b8287584758"
   },
   "/opt/talk-opencode/model_profiles.py": {
    "owner": "root",
@@ -154,6 +154,13 @@
    "mode": "0o650",
    "kind": "deploy",
    "sha256": "88745a97d54e54abf3908af583077343976cf6b529d8039c3493039981f68420"
+  },
+  "/opt/talk-opencode/reset_bridge.py": {
+   "owner": "root",
+   "group": "talkbot",
+   "mode": "0o640",
+   "kind": "deploy",
+   "sha256": "5c6bcc5787b8133af081e9c012bd352e024d581250d0ef6e7ede2a7760c06b0f"
   },
   "/opt/talk-opencode/room_bridge.py": {
    "owner": "root",

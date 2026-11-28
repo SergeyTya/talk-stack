@@ -1054,6 +1054,13 @@ def handle(event, send, *, _approved_resume=None):
         send("Предыдущее задание ещё выполняется. Дождись ответа.")
         return
 
+    if _approved_resume is None:  # SESSION_RESET_V1
+        try:
+            import reset_bridge
+            reset_bridge.auto_before_task(send)
+        except Exception as auto_reset_error:
+            print("Auto reset unavailable:", type(auto_reset_error).__name__, flush=True)
+
     submitted = False
     progress = None
     event_progress = None
@@ -1344,6 +1351,11 @@ def handle(event, send, *, _approved_resume=None):
         archive_context += '' if not send_static else '\n[Python в песочнице]\nДля расчётов и создания файлов используй /usr/local/bin/talk-python --file /home/opencode/workspace/ИМЯ.py.\nСначала создай .py-файл разрешёнными shell-инструментами (например, printf или tee).\nНе запускай python3 напрямую и не пытайся обходить песочницу.\nВнутри Python рабочий каталог /work соответствует /home/opencode/workspace снаружи.\nПользуйся /work или относительными путями, а не /home/opencode внутри Python.\nСеть и домашняя конфигурация в песочницу не передаются. Нельзя устанавливать пакеты через pip.\nЕсть стандартная библиотека и только реально установленные системные модули; не выдумывай наличие matplotlib/numpy/PIL.\nЛимиты: 30 секунд реального времени, 15 секунд CPU на процесс, 512 MiB адресного пространства на процесс,\n32 MiB на один файл и 64 KiB общего stdout/stderr. Число процессов ограничено RLIMIT_NPROC=64 по UID.\nИнструмент возвращает JSON: status=ok, error, timeout или output_limit; проверяй status и exit_code.\nНе повторяй автоматически скрипт с побочными эффектами после ошибки или таймаута: файлы могли измениться.\nГотовую PNG/JPEG из /work отправляй talk-send-image, указав внешний путь /home/opencode/workspace/ИМЯ.png.\nВсе беседы используют один workspace: создавай уникальные имена и не изменяй чужие файлы.\n[Задание пользователя]\n'
         archive_context += '' if not send_static else '\n[Парсинг файлов]\nПосле talk-archive fetch вложение скачивается в local_path. Текст (txt/md/код/csv) читай через cat. Для docx/xlsx: talk-parse --plain <local_path> — вернёт метаданные и текст (по умолчанию вывод — JSON).\n'
         archive_context += build_context(archive_room)
+        try:  # SESSION_RESET_V1
+            import reset_bridge
+            archive_context += reset_bridge.carry_block(state)
+        except Exception as carry_error:
+            print("Reset carry:", type(carry_error).__name__, flush=True)
         # PROJECT_PASSPORT_V1: read-only passport block.
         try:
             import project_passport
@@ -1393,6 +1405,12 @@ def handle(event, send, *, _approved_resume=None):
                 f"/api/session/{sid}/prompt",
                 {"text": archive_context + prompt},
             )
+            try:  # SESSION_RESET_V1
+                import reset_bridge
+                reset_bridge.after_submit(state)
+                save(state)
+            except Exception as after_error:
+                print("Reset after submit:", type(after_error).__name__, flush=True)
             try:  # STATIC_CONTEXT_V1
                 if static_context is not None:
                     static_context.mark(state, sid, send_static, len(archive_context))
@@ -1469,6 +1487,12 @@ def handle(event, send, *, _approved_resume=None):
                     )
                 except Exception as usage_error:
                     print("Usage alert unavailable:", type(usage_error).__name__, flush=True)
+                try:  # SESSION_RESET_V1
+                    import reset_bridge
+                    reset_bridge.record_size(state, fresh)
+                    save(state)
+                except Exception as reset_record_error:
+                    print("Reset size record:", type(reset_record_error).__name__, flush=True)
                 if final.get("outcome") != "succeeded":
                     progress.finish(False)
                     if cancelled:
