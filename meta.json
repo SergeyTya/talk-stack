@@ -55,7 +55,7 @@
    "group": "talkbot",
    "mode": "0o650",
    "kind": "deploy",
-   "sha256": "da28378954c42f8be8e34d09c2e0ca15427c605bcfb4dcbedbc43c27e03da5a7"
+   "sha256": "611569331e0b0c18e6810f552464e46917a3beea6a2c83be377de0d41a16a20f"
   },
   "/opt/talk-opencode/approval_probe.py": {
    "owner": "root",

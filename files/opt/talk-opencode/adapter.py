@@ -142,8 +142,8 @@ class Handler(BaseHTTPRequestHandler):
             trace_event(event, config, allowed_rooms)
             if event.get("type") in ("Like", "Undo"):
                 if not probe_authorized(event, config):
-                    return self.finish_request(204)
-                self.finish_request(204)
+                    return self.finish_request(200)
+                self.finish_request(200)
                 def process_reaction():
                     token = room_context.set(target.get("id"))
                     try:
@@ -173,15 +173,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.finish_request(400)
 
         if not allowed or not message_id:
-            return self.finish_request(204)
+            return self.finish_request(200)
 
         message_key = (room, message_id)
         with lock:
             if message_key in seen:
-                return self.finish_request(204)
+                return self.finish_request(200)
             seen.append(message_key)
 
-        self.finish_request(204)
+        self.finish_request(200)
         print("Разрешённое сообщение получено; содержимое скрыто.", flush=True)
         def process():
             token = room_context.set(room)
